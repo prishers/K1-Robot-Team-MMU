@@ -73,6 +73,8 @@ private:
     bool save_data_ = false;
     bool save_depth_ = false;
     bool offline_mode_ = false;
+    // 逐帧调试输出. 比赛中应关闭, 否则 stdout 会显著拖慢视觉回调.
+    bool verbose_ = false;
     std::string detection_model_path;
     std::string segmentation_model_path;
 

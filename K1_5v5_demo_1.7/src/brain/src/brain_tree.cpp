@@ -329,8 +329,8 @@ NodeStatus StepOnSpot::tick()
 NodeStatus CamTrackBall::tick()
 {
     double pitch, yaw, ballX, ballY, deltaX, deltaY;
-    const double pixToleranceX = brain->config->camPixX * 3 / 10.; // 球距离视野中心的像素差小于这个容差, 则认为在视野中心了.
-    const double pixToleranceY = brain->config->camPixY * 3 / 10.;
+    const double pixToleranceX = brain->config->camPixX * 12 / 100.; // 球距离视野中心的像素差小于这个容差, 则认为在视野中心了.
+    const double pixToleranceY = brain->config->camPixY * 12 / 100.;
     const double xCenter = brain->config->camPixX / 2;
     const double yCenter = brain->config->camPixY / 2; // 用下视野 2/3（不符）位置来追踪球, 以获得更多的场上信息.
 
@@ -531,9 +531,11 @@ NodeStatus DecideCheckBehind::tick()
 
 NodeStatus Chase::tick()
 {
+    // 出界阈值统一从 strategy.ball_out_threshold 读取, 避免追球时出场.
+    const double ballOutMargin = brain->config->ballOutThreshold;
     if (
         !brain->tree->getEntry<bool>("ball_location_known")
-        || brain->isBallOut(3.0, 1.5)
+        || brain->isBallOut(ballOutMargin, ballOutMargin * 0.67)
     )
     {
         brain->client->setVelocity(0, 0, 0);
@@ -979,6 +981,18 @@ NodeStatus GoToFreekickPosition::onRunning() {
                 targetPose.y =
                     ballPos.y + dy / targetBallDistance * minimumDistance;
             }
+        }
+
+        // 我方禁区内的对方直接/间接任意球: 非门将球员在 Ball Free 前必须退出禁区.
+        const bool insideOurPenaltyArea =
+            ballPos.x < ownGoalX + fd.penaltyAreaLength
+            && fabs(ballPos.y) < fd.penaltyAreaWidth / 2.0;
+        if ((brain->data->realGameSubState == "DIRECT_FREEKICK"
+             || brain->data->realGameSubState == "INDIRECT_FREEKICK")
+            && insideOurPenaltyArea) {
+            targetPose.x = max(
+                targetPose.x,
+                ownGoalX + fd.penaltyAreaLength + legalMargin);
         }
 
         targetPose.x = cap(targetPose.x, oppGoalX - 0.3, ownGoalX + 0.3);
@@ -1703,6 +1717,7 @@ NodeStatus StrikerDecide::tick() {
             || reachedKickDir
         )
         && !avoidKick
+        && !brain->tree->getEntry<bool>("ball_out")
         && brain->data->ballDetected
         && fabs(brain->data->ball.yawToRobot) < KICK_THETA_RANGE
         && ball.range < KICK_RANGE
@@ -4256,6 +4271,25 @@ NodeStatus GoToReadyPosition::tick()
         tx = -fd.length / 2.0 + fd.goalAreaLength / 2.0;
         ty = 0;
         ttheta = 0;
+    }
+
+    // 规则安全: READY 阶段把前锋站位限制在己方半场并移出中圈, 避免定位抖动
+    // 导致 SET 时被判 Illegal Position. 对开球方而言站在中圈外同样合法.
+    // 注意把到位容差算进去, 保证"目标 ± 容差"仍然合法.
+    if (gameState == "READY" && role == "striker") {
+        const double ownHalfSafeX = -(distTolerance + 0.05);
+        if (tx > ownHalfSafeX) tx = ownHalfSafeX; // 己方半场 (我方球门在 -x)
+        const double safeCircle = fd.circleRadius + distTolerance + 0.05;
+        const double r = norm(tx, ty);
+        if (r < safeCircle) {
+            if (r < 1e-3) {
+                tx = -safeCircle;
+                ty = 0.0;
+            } else {
+                tx = tx / r * safeCircle;
+                ty = ty / r * safeCircle;
+            }
+        }
     }
 
     const Pose2D targetPose{tx, ty, ttheta};

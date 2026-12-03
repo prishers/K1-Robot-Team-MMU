@@ -30,7 +30,10 @@ int main(int argc, char **argv)
             auto duration = (end_time - start_time).nanoseconds() / 1000000.0; // 转换为毫秒
             brain->log->setTimeNow();
             brain->log->log("performance/brain_tick", rerun::Scalar(duration));
-            this_thread::sleep_for(chrono::milliseconds(static_cast<int>(1000 / HZ)));
+            double sleepMs = 1000.0 / HZ - duration;
+            if (sleepMs > 0.0) {
+                this_thread::sleep_for(chrono::milliseconds(static_cast<int>(sleepMs)));
+            }
         } 
     });
 
