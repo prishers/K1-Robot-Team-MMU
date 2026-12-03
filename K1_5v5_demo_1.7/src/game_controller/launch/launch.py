@@ -23,7 +23,7 @@ def generate_launch_description():
                     # 只接收指定
                     "ip_white_list": [
                         "192.168.1.104", #Replace with your GameController PC's IP  (PC IP change bush)
-                    ]
+                    ],
                 }
             ]
         ),
