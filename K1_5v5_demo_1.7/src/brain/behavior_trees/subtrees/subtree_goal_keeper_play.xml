@@ -25,14 +25,14 @@
                <CalcKickDir />
                <Sequence>
                   <ReactiveSequence _while="goalie_mode == 'block_kick' || goalie_mode == 'intercept_kick'">
-                     <RLVisionKick min_msec_kick="1500" max_msec_kick="7000" range="3.5" />
+                     <RLVisionKick min_msec_kick="1500" max_msec_kick="7000" range="4.1" /> #make it go further to clear -BUSH
                   </ReactiveSequence>
                   <ReactiveSequence _while="goalie_mode == 'guard_idle'">
-                     <GoalieIdleHome dist_to_goalline="1.0" vx_limit="0.7" vy_limit="0.5"
-                        pos_tolerance="0.45" theta_tolerance="0.40" />
+                     <GoalieIdleHome dist_to_goalline="0.9" vx_limit="0.6" vy_limit="0.45" #closer to goalkeeper -PRISH
+                        pos_tolerance="0.3" theta_tolerance="0.25" /> #pos=corrects pos sooner,  theta=faces forward more precisely -BUSH
                   </ReactiveSequence>
                   <ReactiveSequence _while="goalie_mode == 'guard_defend'">
-                     <Intercept2 dist_to_goalline="1.0" />
+                     <Intercept2 dist_to_goalline="0.9" />
                   </ReactiveSequence>
                </Sequence>
             </ReactiveSequence>

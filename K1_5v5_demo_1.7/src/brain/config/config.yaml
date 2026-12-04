@@ -1,7 +1,7 @@
 brain_node:
   ros__parameters:
     game:
-      team_id: 1 # consistant with GameControl                                  (EDIT TEAM ID)
+      team_id: 1 # consistant with GameControl (Given later)                               (EDIT TEAM ID)
       player_id: 1 # 1 | 2 | 3 | 4 | 5                                          (EDIT THE ROBOT NUMBER bush)
       field_type: "kid_size" # adult_size | kid_size | robo_league
       player_role: "goal_keeper" # striker | goal_keeper                        (EDIT PLAYER ROLE bush)
@@ -12,8 +12,8 @@ brain_node:
     ball_predictor: 
       step_interval: 100. 
       step_cnt: 50 
-      acceleration: -0.35
-      speed_friction_factor: 0.45
+      acceleration: -0.35   #Calibrate when real ball rolls -BUSH
+      speed_friction_factor: 0.45  #Calibrate when real ball rolls -BUSH
       
     robot:
       robot_height: 0.90 
@@ -25,11 +25,11 @@ brain_node:
       min_vy: 0.15
       min_vtheta: 0.22
       vx_limit: 1.6
-      vy_limit: 0.8
+      vy_limit: 0.9 # raise sideway speed -BUSH
       vtheta_limit: 1.5 
 
     strategy:
-      ball_confidence_threshold: 60.0 
+      ball_confidence_threshold: 56.0    # Less sure means robot act faster -BUSH
       ball_confidence_decay_rate: 3.0 
       enable_stable_kick: false 
       ball_memory_timeout: 3.0 
@@ -40,7 +40,7 @@ brain_node:
       near_ball_range: 2.0 
       soft_kickoff: true          # All kicks (kickoff / free kick / corner kick / goal kick) use soft speed to reduce out-of-bounds/error risk
       soft_kickoff_speed: 0.3
-      kick_range: 1.0 
+      kick_range: 1.0          
       kick_theta_range: 0.2 
       # 球离边线多远认为出界(m). 之前默认 2.0 会让机器人追球出场.
       ball_out_threshold: 0.6
@@ -50,14 +50,14 @@ brain_node:
       limit_speed_near_border: false 
       near_border_speed_limit: 0.5
       near_border_dist_threshold: -1.0 
-      enable_bypass: false 
+      enable_bypass: true        #dribbles around opponent -BUSH
       enable_shoot: false 
       enable_directional_kick: false 
       goalie_visual_kick_cooldown_ms: 600.0
-      goalie_visual_kick_max_ball_range: 5.0
+      goalie_visual_kick_max_ball_range: 3.2
       goalie_visual_kick_max_direction_error: 1.2 # Max error (rad) between ball direction and clearance direction before the goalie starts a visual kick
       goalie_simple_x_kp: 0.9
-      goalie_simple_y_kp: 2.2
+      goalie_simple_y_kp: 2.5 #increases for faster sideways reaction -BUSH
       goalie_simple_threat_vxf: -0.03
       goalie_simple_predict_min_vxf: 0.06
       goalie_simple_t_goal_max: 8.0
@@ -76,7 +76,7 @@ brain_node:
 
       power_shoot:
         enable: true 
-        use_for_kickoff: false 
+        use_for_kickoff: true #Hard kick at kickoff -BUSH
         # 球贴脚时先做控制触球(visual kick), 不要直接大力抽射.
         xmin: 0.3
         xmax: 1.0 
@@ -86,7 +86,7 @@ brain_node:
       auto_visual_kick_enable_dist_min: 0.05 # Avoid recognizing parts of the robot's own body as the ball
       auto_visual_kick_enable_dist_max: 5.0
       auto_visual_kick_enable_angle: 1.5
-      auto_visual_kick_max_direction_error: 1.8 # If not aligned with the desired kick direction, keep Adjusting instead of entering VisualKick directly
+      auto_visual_kick_max_direction_error: 1.4 # Better-aimed visial kicks, longer adjusting -BUSH
       auto_visual_kick:
         # 缩短"看到球 -> 出脚"的确认时间, 减少反应延迟并形成连续的小触球.
         real_ball_hold_ms: 250.0
@@ -148,7 +148,7 @@ brain_node:
       avoid_during_kick: true
       kick_ao_safe_dist: 0.7
       kick_ao_use_shoot: false
-      avoid_during_chase: true
+      avoid_during_chase: true #Avoid opponent while chasing -BUSH
       chase_ao_safe_dist: 0.8
       always_turn_left: false 
 
