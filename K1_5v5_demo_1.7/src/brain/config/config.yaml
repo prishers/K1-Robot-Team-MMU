@@ -7,7 +7,7 @@ brain_node:
       player_role: "goal_keeper" # striker | goal_keeper                        (EDIT PLAYER ROLE bush)
       player_start_pos: "right" # right | left                                  (EDIT THE ROBOT START POS bush)
       treat_person_as_robot: false # 是否将人类视为机器人, 用于调试. !!!! 正式比赛时, 必须设置为 false !!!!
-      number_of_players: 5
+      number_of_players: 2
     
     ball_predictor: 
       step_interval: 100. 
