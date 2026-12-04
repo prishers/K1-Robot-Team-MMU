@@ -131,6 +131,8 @@ Brain::Brain() : rclcpp::Node("brain_node")
     declare_parameter<bool>("strategy.enable_bypass", false);
     declare_parameter<bool>("strategy.enable_shoot", false);
     declare_parameter<bool>("strategy.enable_directional_kick", false);
+    // Draw profile: conservative striker decisions, keeper owns defense.
+    declare_parameter<bool>("strategy.draw_mode", false);
 
     declare_parameter<double>("strategy.goalie_visual_kick_cooldown_ms", 600.0);
     declare_parameter<double>("strategy.goalie_visual_kick_max_ball_range", 5.0);

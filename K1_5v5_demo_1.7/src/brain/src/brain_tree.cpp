@@ -1171,8 +1171,11 @@ NodeStatus Assist::tick() {
             ++strikerCostRank;
         }
     }
+    // Draw profile: keep the striker in a covering position instead of pushing
+    // forward. Defense stays with the keeper, but the striker must not overcommit.
+    const bool drawMode = brain->get_parameter("strategy.draw_mode").as_bool();
     const bool aggressiveAssist =
-        brain->data->liveCount >= 3 && ballPos.x > 0.0;
+        !drawMode && (brain->data->liveCount >= 3 && ballPos.x > 0.0);
 
     // 我方角球/门球开球期间：只让 rank 0 上前开球（走 StrikerDecide 的 chase/kick 分支，
     // 不会进入这里），其余机器人原地待命、面向球，仅在挡住开球通道时才让位。
@@ -1540,6 +1543,9 @@ NodeStatus StrikerDecide::tick() {
     getInput("decision_in", lastDecision);
     getInput("position", position);
 
+    // Draw profile: only take clear, low-risk attacking opportunities.
+    const bool drawMode = brain->get_parameter("strategy.draw_mode").as_bool();
+
     bool enableAutoVisualKick = false;
     brain->get_parameter("strategy.enable_auto_visual_kick", enableAutoVisualKick);
     double autoVisualKickEnableDistMin = 0.2;
@@ -1629,6 +1635,16 @@ NodeStatus StrikerDecide::tick() {
         && brain->data->robotPoseToField.x < brain->config->fieldDimensions.length / 2 - brain->config->fieldDimensions.goalAreaLength
         && brain->distToObstacle(brain->data->ball.yawToRobot) < kickAoSafeDist;
 
+    // Draw profile: avoid attacking from our own penalty area or when an
+    // opponent is close. Other profiles keep the original behaviour.
+    const auto &fd = brain->config->fieldDimensions;
+    const double ownPenaltyEdgeX = -fd.length / 2.0 + fd.penaltyAreaLength + 0.8;
+    const double drawObstacleDist = brain->distToObstacle(brain->data->ball.yawToRobot);
+    const bool drawAttackAllowed =
+        !drawMode ||
+        (ball.posToField.x > ownPenaltyEdgeX &&
+         drawObstacleDist > kickAoSafeDist + 0.2);
+
     // 判断是否穿过了 KickDir
     double deltaDir = toPInPI(kickDir - dir_rb_f);
     const bool visualKickDirectionReady =
@@ -1663,7 +1679,8 @@ NodeStatus StrikerDecide::tick() {
         enableAutoVisualKick &&
         !brain->tree->getEntry<bool>("ball_out") &&
         visualKickDirectionReady &&
-        visualKickNearRealBall(brain);
+        visualKickNearRealBall(brain) &&
+        drawAttackAllowed;
 
     if (nearBallVisualKick)
     {
@@ -1694,11 +1711,12 @@ NodeStatus StrikerDecide::tick() {
         ballRange > autoVisualKickEnableDistMin &&
         fabs(ballYaw) < autoVisualKickEnableAngle * 1.3 &&
         visualKickDirectionReady &&
-        ball.posToField.x > brain->config->fieldDimensions.length / 2 - 14.3 &&
-        fabs(ball.posToField.y) < 5.0 &&
-        brain->data->robotPoseToField.x > brain->config->fieldDimensions.length / 2 - 14.3 &&
-        fabs(brain->data->robotPoseToField.y) < 5.0
+        // Safety: only kick when the ball is inside the playable field.
+        fabs(ball.posToField.x) < brain->config->fieldDimensions.length / 2.0 - 0.1 &&
+        fabs(ball.posToField.y) < brain->config->fieldDimensions.width / 2.0 - 0.1 &&
+        drawAttackAllowed
     ) {
+        // Draw profile: visual kick only from a safe area with space around us.
         newDecision = "auto_visual_kick";
         brain->data->tmImInVisualKick = true;
         color = 0xFF00FFFF;
