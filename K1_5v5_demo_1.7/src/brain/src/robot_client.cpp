@@ -178,9 +178,11 @@ int RobotClient::waveHand(bool doWaveHand)
 
 int RobotClient::setVelocity(double x, double y, double theta, bool applyMinX, bool applyMinY, bool applyMinTheta)
 {
-    brain->log->setTimeNow();
-    brain->log->log("RobotClient/setVelocity_in",
-                    rerun::TextLog(format("vx: %.2f  vy: %.2f  vtheta: %.2f", x, y, theta)));
+    if (brain->config->logVelocity) {
+        brain->log->setTimeNow();
+        brain->log->log("RobotClient/setVelocity_in",
+                        rerun::TextLog(format("vx: %.2f  vy: %.2f  vtheta: %.2f", x, y, theta)));
+    }
 
     // rerun::Collection<rerun::Vec2D> vxLine = {{0, 0}, {x, 0}};
     // rerun::Collection<rerun::Vec2D> vyLine = {{0, 0}, {0, -y}};
@@ -192,8 +194,8 @@ int RobotClient::setVelocity(double x, double y, double theta, bool applyMinX, b
     //                     .with_radii({0.05, 0.05, 0.02})
     //                     .with_draw_order(1.0));
 
-    // 速度指令太小时, 给一个最小速度, 以防止不响应 TODO 转为参数化
-    double minx = 0.3, miny = 0.3, mintheta = 0.3;
+    // 速度指令太小时, 给一个最小速度, 以防止不响应; 粒度由参数控制, 避免近球微调过冲.
+    double minx = brain->config->minVx, miny = brain->config->minVy, mintheta = brain->config->minVtheta;
     if (applyMinX && fabs(x) < minx && fabs(x) > 1e-5)
         x = x > 0 ? minx : -minx;
     if (applyMinY && fabs(y) < miny && fabs(y) > 1e-5)
@@ -209,63 +211,67 @@ int RobotClient::setVelocity(double x, double y, double theta, bool applyMinX, b
     // brain->log->log("RobotClient/velocity_out/y", rerun::Scalar(y));
     // brain->log->log("RobotClient/velocity_out/theta", rerun::Scalar(theta));
     
-    // log simulated path based on velocity
-    vector<Pose2D> path = {{0, 0, 0}}; // 坐标系是以机器人的位置为 0,0, linear 速度方向为 theta = 0 的坐标系
-    double v = norm(x, y);
-    double simStep = 1e-1; double simLength = 5.;
-    for (int i = 0; i < simLength/simStep; i++) {
-        double dt = simStep * (i + 1);
-        if (fabs(theta) < 1e-3) path.push_back({v * dt, 0, 0});
-        else path.push_back({v/theta * sin(theta * dt), v/theta * (1 - cos(theta * dt)), theta * dt});
-    }
-    vector<Pose2D> path_f = {};
-    for (int i = 0; i < path.size(); i++) {
-        auto p = trans(
-            path[i].x, path[i].y, path[i].theta, 
-            brain->data->robotPoseToField.x, 
-            brain->data->robotPoseToField.y, 
-            brain->data->robotPoseToField.theta + atan2(y, x), 
-            "back"
-        );
-        path_f.push_back({p[0], -p[1], -p[2]});
-    }
-    
-    vector<rerun::components::Vector2D> vectors = {};
-    vector<rerun::components::Position2D> origins = {};
-    vector<rerun::components::Color> colors;
-    for (int i = 1; i < path_f.size(); i++) {
-        auto p0 = path_f[i-1];
-        auto p1 = path_f[i];
-        origins.push_back({p0.x, p0.y});
-        vectors.push_back({p1.x - p0.x, p1.y - p0.y});
-        colors.push_back({0, 0, 255 * (1 - i / path_f.size() / 2.0)});
-    }
+    if (brain->config->logVelocity) {
+        // log simulated path based on velocity
+        vector<Pose2D> path = {{0, 0, 0}}; // 坐标系是以机器人的位置为 0,0, linear 速度方向为 theta = 0 的坐标系
+        double v = norm(x, y);
+        double simStep = 1e-1; double simLength = 5.;
+        for (int i = 0; i < simLength/simStep; i++) {
+            double dt = simStep * (i + 1);
+            if (fabs(theta) < 1e-3) path.push_back({v * dt, 0, 0});
+            else path.push_back({v/theta * sin(theta * dt), v/theta * (1 - cos(theta * dt)), theta * dt});
+        }
+        vector<Pose2D> path_f = {};
+        for (int i = 0; i < path.size(); i++) {
+            auto p = trans(
+                path[i].x, path[i].y, path[i].theta,
+                brain->data->robotPoseToField.x,
+                brain->data->robotPoseToField.y,
+                brain->data->robotPoseToField.theta + atan2(y, x),
+                "back"
+            );
+            path_f.push_back({p[0], -p[1], -p[2]});
+        }
 
-    // brain->log->log(
-    //     "field/projected_path",
-    //     rerun::Arrows2D::from_vectors(vectors)
-    //         .with_origins(origins)
-    //         .with_colors(colors)
-    //         .with_radii(0.005)
-    //         .with_draw_order(40)
-    // );
-    if (path_f.size() > 0) {
-        auto p = path_f[0];
-        brain->log->log(
-            "field/velocity",
-            rerun::Arrows2D::from_vectors({{v * cos(p.theta), v * sin(p.theta)}})
-                .with_origins({{p.x, p.y}})
-                .with_colors(0xCCCCCCFF)
-                .with_radii(0.005)
-                .with_draw_order(40)
-        );
+        vector<rerun::components::Vector2D> vectors = {};
+        vector<rerun::components::Position2D> origins = {};
+        vector<rerun::components::Color> colors;
+        for (int i = 1; i < path_f.size(); i++) {
+            auto p0 = path_f[i-1];
+            auto p1 = path_f[i];
+            origins.push_back({p0.x, p0.y});
+            vectors.push_back({p1.x - p0.x, p1.y - p0.y});
+            colors.push_back({0, 0, 255 * (1 - i / path_f.size() / 2.0)});
+        }
+
+        // brain->log->log(
+        //     "field/projected_path",
+        //     rerun::Arrows2D::from_vectors(vectors)
+        //         .with_origins(origins)
+        //         .with_colors(colors)
+        //         .with_radii(0.005)
+        //         .with_draw_order(40)
+        // );
+        if (path_f.size() > 0) {
+            auto p = path_f[0];
+            brain->log->log(
+                "field/velocity",
+                rerun::Arrows2D::from_vectors({{v * cos(p.theta), v * sin(p.theta)}})
+                    .with_origins({{p.x, p.y}})
+                    .with_colors(0xCCCCCCFF)
+                    .with_radii(0.005)
+                    .with_draw_order(40)
+            );
+        }
     }
     // prtWarn(format("path_f size: %d", path_f.size()));
     _vx = x; _vy = y; _vtheta = theta; // remember last command. 可以近似作为当前机器人的速度使用. 
     _lastCmdTime = brain->get_clock()->now();
     if (fabs(_vx) > 1e-3 || fabs(_vy) > 1e-3 || fabs(_vtheta) > 1e-3) _lastNonZeroCmdTime = brain->get_clock()->now();
-    brain->log->log("RobotClient/setVelocity_out",
-        rerun::TextLog(format("vx: %.2f  vy: %.2f  vtheta: %.2f", x, y, theta)));
+    if (brain->config->logVelocity) {
+        brain->log->log("RobotClient/setVelocity_out",
+            rerun::TextLog(format("vx: %.2f  vy: %.2f  vtheta: %.2f", x, y, theta)));
+    }
     return call(booster_interface::CreateMoveMsg(x, y, theta));
 }
 

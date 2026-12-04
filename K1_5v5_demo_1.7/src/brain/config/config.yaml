@@ -3,7 +3,7 @@ brain_node:
     game:
       team_id: 1 # consistant with GameControl                                  (EDIT TEAM ID)
       player_id: 1 # 1 | 2 | 3 | 4 | 5                                          (EDIT THE ROBOT NUMBER bush)
-      field_type: "robo_league" # adult_size | kid_size | robo_league
+      field_type: "kid_size" # adult_size | kid_size | robo_league
       player_role: "goal_keeper" # striker | goal_keeper                        (EDIT PLAYER ROLE bush)
       player_start_pos: "right" # right | left                                  (EDIT THE ROBOT START POS bush)
       treat_person_as_robot: false # Whether to treat humans as robots, for debugging. !!!! Must be set to false during official matches !!!!
@@ -20,6 +20,10 @@ brain_node:
       odom_factor: 1.0 
       vx_factor: 0.90 
       yaw_offset: 0.0 
+      # 末端微调的最小速度. 0.3 会在近球/站位时过冲, 适当降低后更稳, 同时仍高于执行器死区.
+      min_vx: 0.18
+      min_vy: 0.15
+      min_vtheta: 0.22
       vx_limit: 1.6
       vy_limit: 0.8
       vtheta_limit: 1.5 
@@ -38,6 +42,8 @@ brain_node:
       soft_kickoff_speed: 0.3
       kick_range: 1.0 
       kick_theta_range: 0.2 
+      # 球离边线多远认为出界(m). 之前默认 2.0 会让机器人追球出场.
+      ball_out_threshold: 0.6
       abort_kick_when_ball_moved: true 
       abort_kick_ball_move_threshold: 0.3 
       abort_shoot_when_ball_moved: true  
@@ -71,7 +77,8 @@ brain_node:
       power_shoot:
         enable: true 
         use_for_kickoff: false 
-        xmin: 0.2 
+        # 球贴脚时先做控制触球(visual kick), 不要直接大力抽射.
+        xmin: 0.3
         xmax: 1.0 
         ymin: -0.3 
         ymax: 0.3 
@@ -81,12 +88,13 @@ brain_node:
       auto_visual_kick_enable_angle: 1.5
       auto_visual_kick_max_direction_error: 1.8 # If not aligned with the desired kick direction, keep Adjusting instead of entering VisualKick directly
       auto_visual_kick:
-        real_ball_hold_ms: 1000.0
-        current_real_ball_max_age_ms: 650.0
+        # 缩短"看到球 -> 出脚"的确认时间, 减少反应延迟并形成连续的小触球.
+        real_ball_hold_ms: 250.0
+        current_real_ball_max_age_ms: 300.0
         near_ball_memory_reject_range: 0.45
         allow_predicted_kick_msg: true
         allow_memory_kick_msg: true
-        kick_msg_real_ball_max_age_ms: 650.0
+        kick_msg_real_ball_max_age_ms: 300.0
         no_detection_kick_msg_reject_range: 0.45
         startup_decelerate_ms: 80.0
         exit_decelerate_ms: 140.0
@@ -100,8 +108,8 @@ brain_node:
       cooperation:
         enable_role_switch: true 
         ball_control_cost_threshold: 5.0 
-        goalie_comm_fresh_msecs: 2200.0
-        goalie_comm_stable_msecs: 1000.0
+        goalie_comm_fresh_msecs: 700.0
+        goalie_comm_stable_msecs: 400.0
         goalie_distance_tie_margin: 0.15
         goalie_fallback_use_gc_goalie: true # When communication is temporarily incomplete, prefer the goalie designated by the referee machine, to avoid the wrong player running to the goal
         goalie_attack_handoff: true
@@ -136,11 +144,12 @@ brain_node:
       freekick_start_placing_safe_distance: 0.5 
       freekick_start_placing_avoid_secs: 1.5 
       obstacle_memory_msecs: 500. 
-      avoid_during_kick: false 
-      kick_ao_safe_dist: 1.5 
-      kick_ao_use_shoot: false 
-      avoid_during_chase: false 
-      chase_ao_safe_dist: 1.5 
+      # 追球/踢球时也避障, 避免推人判罚; 用转向绕行而不是急停, 保持进攻连续性.
+      avoid_during_kick: true
+      kick_ao_safe_dist: 0.7
+      kick_ao_use_shoot: false
+      avoid_during_chase: true
+      chase_ao_safe_dist: 0.8
       always_turn_left: false 
 
     RLVisionKick:

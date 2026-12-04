@@ -101,6 +101,9 @@ Brain::Brain() : rclcpp::Node("brain_node")
     declare_parameter<double>("robot.odom_factor", 1.0);
     declare_parameter<double>("robot.vx_factor", 0.5);
     declare_parameter<double>("robot.yaw_offset", 0.0);
+    declare_parameter<double>("robot.min_vx", 0.18);
+    declare_parameter<double>("robot.min_vy", 0.15);
+    declare_parameter<double>("robot.min_vtheta", 0.22);
     declare_parameter<double>("robot.vx_limit", 1.0);
     declare_parameter<double>("robot.vy_limit", 0.4);
     declare_parameter<double>("robot.vtheta_limit", 1.0);
@@ -118,6 +121,7 @@ Brain::Brain() : rclcpp::Node("brain_node")
     declare_parameter<double>("strategy.soft_kickoff_speed", 0.3);
     declare_parameter<double>("strategy.kick_range", 1.0);
     declare_parameter<double>("strategy.kick_theta_range", 0.2);
+    declare_parameter<double>("strategy.ball_out_threshold", 0.6);
     declare_parameter<bool>("strategy.abort_kick_when_ball_moved", false);
     declare_parameter<double>("strategy.abort_kick_ball_move_threshold", 0.3);
     declare_parameter<bool>("strategy.abort_shoot_when_ball_moved", true);
@@ -231,6 +235,7 @@ Brain::Brain() : rclcpp::Node("brain_node")
     declare_parameter<int>("rerunLog.img_interval", 10);
 
     declare_parameter<bool>("debug.log_ball_pos", false);
+    declare_parameter<bool>("debug.log_velocity", false);
     declare_parameter<bool>("debug.low_frequency_status.enable", false);
     declare_parameter<bool>("debug.low_frequency_status.mode_enable", true);
     declare_parameter<bool>("debug.low_frequency_status.field_ascii_enable", true);
@@ -352,6 +357,9 @@ void Brain::loadConfig()
     get_parameter("robot.odom_factor", config->robotOdomFactor);
     get_parameter("robot.vx_factor", config->vxFactor);
     get_parameter("robot.yaw_offset", config->yawOffset);
+    get_parameter("robot.min_vx", config->minVx);
+    get_parameter("robot.min_vy", config->minVy);
+    get_parameter("robot.min_vtheta", config->minVtheta);
     get_parameter("robot.vx_limit", config->vxLimit);
     get_parameter("robot.vy_limit", config->vyLimit);
     get_parameter("robot.vtheta_limit", config->vthetaLimit);
@@ -360,6 +368,7 @@ void Brain::loadConfig()
     get_parameter("strategy.ball_confidence_decay_rate", config->ballConfidenceDecayRate);
     get_parameter("strategy.enable_stable_kick", config->enableStableKick);
     get_parameter("strategy.tm_ball_dist_threshold", config->tmBallDistThreshold);
+    get_parameter("strategy.ball_out_threshold", config->ballOutThreshold);
     get_parameter("strategy.limit_near_ball_speed", config->limitNearBallSpeed);
     get_parameter("strategy.near_ball_speed_limit", config->nearBallSpeedLimit);
     get_parameter("strategy.near_ball_range", config->nearBallRange);
@@ -383,6 +392,7 @@ void Brain::loadConfig()
 
     get_parameter("sound.enable", config->soundEnable);
     get_parameter("sound.sound_pack", config->soundPack);
+    get_parameter("debug.log_velocity", config->logVelocity);
 
     get_parameter("recovery.get_up_version", config->recoveryGetUpVersion);
     get_parameter("RLVisionKick.visual_kick_version", config->RLVisionKickVisualKickVersion);
@@ -727,8 +737,9 @@ void Brain::handleCooperation() {
     };
     log_("handle cooperation");
 
-    const int CMD_COOLDOWN = 2000; 
-    const int COM_TIMEOUT = 5000; 
+    // 队友间状态更新更快: 缩短广播间隔与判定超时, 让 lead/角色切换更及时.
+    const int CMD_COOLDOWN = 400;
+    const int COM_TIMEOUT = 2000;
 
     int selfId = config->playerId;
     int selfIdx = selfId - 1;
@@ -1536,9 +1547,12 @@ bool Brain::isBallOut(double locCompareDist, double lineCompareDist)
 void Brain::updateBallOut() {
     bool lastBallOut = tree->getEntry<bool>("ball_out");
     double range = lastBallOut ? 4.0 : 2.5;
-    double threshold = config->ballOutThreshold;
-    threshold += (data->isFreekickKickingOff ? 1.0 : 0.0); // 如果正在踢任意球, 则放宽出界判断
-    threshold *= (lastBallOut ? 1.0 : 1.5); // 防止震荡. 如果上次判断为出界, 则放宽出界判断
+    // 未出界时, 球中心超过边线 ball_out_threshold 才判出界;
+    // 已出界后, 要等球回到线内 0.2m 才解除, 形成正确的迟滞, 避免在线边反复抖动.
+    double threshold = lastBallOut ? -0.2 : config->ballOutThreshold;
+    if (!lastBallOut && data->isFreekickKickingOff) {
+        threshold += 0.5; // 任意球摆球期间放宽判断, 避免误判打断开球
+    }
     tree->setEntry<bool>("ball_out", isBallOut(threshold, 10.0) && data->ball.range < range); // 严格通过定位判断是否出界
 }
 

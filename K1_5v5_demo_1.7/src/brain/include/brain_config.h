@@ -89,6 +89,10 @@ public:
     double vxLimit = 1.2;
     double vyLimit = 0.4;
     double vthetaLimit = 1.5;
+    // 末端微调的最小速度, 避免小指令不响应或过冲
+    double minVx = 0.18;
+    double minVy = 0.15;
+    double minVtheta = 0.22;
 
     // 策略参数
     double safeDist = 2.0;                  // 用于碰撞检测的安全距离, 小于这个距离认为碰撞
@@ -99,7 +103,7 @@ public:
     double ballConfidenceDecayRate;        // # 看到 confidence 为 100 的球后, 多少秒没有再看到, 则认为球丢了. 最后看到的球信息越低, 则越快认为球已经丢了.
     bool enableStableKick = false;        // 开启后, 在 kick 时, 如风险较低, 则稳定一下再出脚.
     bool treatPersonAsRobot = false;     // 是否把人当作机器人处理, 用于调试
-    double ballOutThreshold = 2.0;        // 球出界的阈值, 用于判断球是否出界
+    double ballOutThreshold = 0.6;        // 球出界的阈值, 用于判断球是否出界
     double tmBallDistThreshold = 2.0;      // 队友发送的球的位置与我当前位置的距离, 如果大于此值, 则认为队友的信息准确. (因为双方定位精度问题, 如果这个距离太小, 则会使我产生大方向上的误判. 例如, 队友给的球的位置在我身前, 而实际球在我身后. 因为队友给我的不是球相对于我的位置, 而是相对于球场的位置)
     bool limitNearBallSpeed = true;        // 是否限制在 chase 时靠近球时的速度
     double nearBallSpeedLimit = 0.6;       // 靠近球时的速度限制
@@ -112,6 +116,9 @@ public:
     // sound 参数
     bool soundEnable = false;
     string soundPack = "espeak"; // espeak 或 语音名名称, 假设语音包名称为 <name>, 相应的语音文件需放到: sound_play/sounds/<name>/ 目录下
+
+    // debug 参数
+    bool logVelocity = false; // 是否在 100Hz 热路径记录速度日志(开销较大)
 
     // RLVisionKick 参数
     string RLVisionKickVisualKickVersion; // 对应 RLVisionKick.visual_kick_version  kV1 | kV2

@@ -117,6 +117,7 @@ bool IsFiniteProjection(const std::vector<float> &position) {
 VisionNode::VisionNode(const std::string &node_name) :
     rclcpp::Node(node_name) {
     this->declare_parameter<bool>("offline_mode", false);
+    this->declare_parameter<bool>("verbose", false);
     this->declare_parameter<bool>("show_det", false);
     this->declare_parameter<bool>("show_seg", false);
     this->declare_parameter<bool>("save_data", true);
@@ -154,6 +155,7 @@ void VisionNode::Init(const std::string &cfg_template_path, const std::string &c
     this->get_parameter<bool>("save_data", save_data_);
     this->get_parameter<bool>("save_depth", save_depth_);
     this->get_parameter<bool>("offline_mode", offline_mode_);
+    this->get_parameter<bool>("verbose", verbose_);
     this->get_parameter<std::string>("camera_type", camera_type_);
     this->get_parameter<std::string>("detection_model_path", detection_model_path);
     std::cout << "detection_model_path origin: " << detection_model_path << std::endl;
@@ -365,7 +367,7 @@ void VisionNode::Init(const std::string &cfg_template_path, const std::string &c
 
     it_ = std::make_shared<image_transport::ImageTransport>(shared_from_this());
     image_transport::TransportHints hints(this, "compressed");
-    // Subscribe to both raw and compressed image topics for color
+    // 只保留一个深度为 1 的订阅: 视觉推理总处理最新帧, 避免积压旧帧增加反应延迟.
     if (camera_type_.find("compressed") != std::string::npos) {
         color_sub_ = it_->subscribe(color_topic, 1, &VisionNode::ColorCallback, this, &hints, sub_opt_1);
     } else {
@@ -373,14 +375,6 @@ void VisionNode::Init(const std::string &cfg_template_path, const std::string &c
     } 
     if (use_depth_) {
         depth_sub_ = it_->subscribe(depth_topic, 1, &VisionNode::DepthCallback, this, nullptr, sub_opt_3);
-    }
-    if (camera_type_.find("compressed") != std::string::npos) {
-        color_sub_ = it_->subscribe(color_topic, 2, &VisionNode::ColorCallback, this, &hints, sub_opt_1);
-    } else {
-        color_sub_ = it_->subscribe(color_topic, 2, &VisionNode::ColorCallback, this, nullptr, sub_opt_1);
-    } 
-    if (use_depth_) {
-        depth_sub_ = it_->subscribe(depth_topic, 2, &VisionNode::DepthCallback, this, nullptr, sub_opt_3);
     }
 
     if (!offline_mode_) {
@@ -676,12 +670,16 @@ void VisionNode::ProcessData(SyncedDataBlock &synced_data, vision_interface::msg
 
     Pose p_head2base = synced_data.pose_data.data;
     Pose p_eye2base = p_head2base * p_headprime2head_ * p_eye2head_;
-    std::cout << "det: p_eye2base: \n"
-              << p_eye2base.toCVMat() << std::endl;
+    if (verbose_) {
+        std::cout << "det: p_eye2base: \n"
+                  << p_eye2base.toCVMat() << std::endl;
+    }
 
     // inference
     auto detections = detector_->Inference(color);
-    std::cout << detections.size() << " objects detected." << std::endl;
+    if (verbose_) {
+        std::cout << detections.size() << " objects detected." << std::endl;
+    }
 
     auto get_estimator = [&](const std::string &class_name) {
         if (class_name == "Ball") {
@@ -725,7 +723,9 @@ void VisionNode::ProcessData(SyncedDataBlock &synced_data, vision_interface::msg
             }
 
             if (ball_detections.size() > 1) {
-                std::cout << "Multiple ball detections found, keeping the one with highest confidence." << std::endl;
+                if (verbose_) {
+                    std::cout << "Multiple ball detections found, keeping the one with highest confidence." << std::endl;
+                }
                 auto max_ball_detection = *std::max_element(ball_detections.begin(), ball_detections.end(),
                                                             [](const booster_vision::DetectionRes &a, const booster_vision::DetectionRes &b) {
                                                                 return a.confidence < b.confidence;
@@ -752,7 +752,9 @@ void VisionNode::ProcessData(SyncedDataBlock &synced_data, vision_interface::msg
 
         // filter out incorrect ball detection
         if (pose_estimator->use_depth_ && detection.class_name == "Ball" && pose_obj_by_depth == Pose()) {
-            std::cout << "filtered out ball detection by depth" << std::endl;
+            if (verbose_) {
+                std::cout << "filtered out ball detection by depth" << std::endl;
+            }
             continue;
         }
         const auto projected_position = pose_obj_by_color.getTranslationVec();
@@ -806,17 +808,19 @@ void VisionNode::ProcessData(SyncedDataBlock &synced_data, vision_interface::msg
 
     // publish msg
     detection_pub_->publish(detection_msg);
-    std::cout << std::endl;
+    if (verbose_) {
+        std::cout << std::endl;
+    }
 
     // 新增: 打印两次检测发布时间间隔
-    {
+    if (verbose_) {
         static double last_pub_time = -1.0;
         static uint64_t count = 0;
         double pub_ts = detection_msg.header.stamp.sec +
                         static_cast<double>(detection_msg.header.stamp.nanosec) * 1e-9;
         if (last_pub_time >= 0.0) {
             double diff_ms = (pub_ts - last_pub_time) * 1000.0;
-            std::cout << "[Detections Pub Interval] #" << (count) 
+            std::cout << "[Detections Pub Interval] #" << (count)
                       << " -> #" << (count + 1) << ": " << diff_ms << " ms" << std::endl;
         }
         last_pub_time = pub_ts;
@@ -877,7 +881,9 @@ void VisionNode::ProcessData(SyncedDataBlock &synced_data, vision_interface::msg
 }
 
 void VisionNode::ColorCallback(const sensor_msgs::msg::Image::ConstSharedPtr &msg) {
-    std::cout << "new color for det received" << std::endl;
+    if (verbose_) {
+        std::cout << "new color for det received" << std::endl;
+    }
     auto start = std::chrono::system_clock::now();
     if (!msg) {
         std::cerr << "empty image message." << std::endl;
@@ -915,9 +921,11 @@ void VisionNode::ColorCallback(const sensor_msgs::msg::Image::ConstSharedPtr &ms
     SyncedDataBlock synced_data = data_syncer_->getSyncedDataBlock(ColorDataBlock(img, timestamp));
     
     ProcessData(synced_data, detection_msg);
-    auto end = std::chrono::system_clock::now();
-    std::cout << "color callback takes: " << std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count()
-              << "ms" << std::endl;
+    if (verbose_) {
+        auto end = std::chrono::system_clock::now();
+        std::cout << "color callback takes: " << std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count()
+                  << "ms" << std::endl;
+    }
 }
 
 void VisionNode::ProcessSegmentationData(SyncedDataBlock &synced_data, vision_interface::msg::LineSegments &field_line_segs_msg) {
@@ -931,8 +939,10 @@ void VisionNode::ProcessSegmentationData(SyncedDataBlock &synced_data, vision_in
     if (time_diff > 40) {
         std::cerr << "seg: color pose time diff: " << time_diff << " ms" << std::endl;
     }
-    std::cout << "seg: p_eye2base: \n"
-              << p_eye2base.toCVMat() << std::endl;
+    if (verbose_) {
+        std::cout << "seg: p_eye2base: \n"
+                  << p_eye2base.toCVMat() << std::endl;
+    }
 
     // inference
     auto segmentations = segmentor_->Inference(color);
@@ -959,7 +969,9 @@ void VisionNode::ProcessSegmentationData(SyncedDataBlock &synced_data, vision_in
             field_line_segs.push_back(line_seg);
         }
     }
-    std::cout << segmentations.size() << " objects segmented." << std::endl;
+    if (verbose_) {
+        std::cout << segmentations.size() << " objects segmented." << std::endl;
+    }
 
     field_line_pub_->publish(field_line_segs_msg);
     if (show_seg_) {
@@ -975,7 +987,9 @@ void VisionNode::SegmentationCallback(const sensor_msgs::msg::Image::ConstShared
         std::cerr << "no segmentor loaded." << std::endl;
         return;
     }
-    std::cout << "new color for seg received" << std::endl;
+    if (verbose_) {
+        std::cout << "new color for seg received" << std::endl;
+    }
     if (!msg) {
         std::cerr << "empty image message." << std::endl;
         return;
@@ -1010,7 +1024,9 @@ void VisionNode::SegmentationCallback(const sensor_msgs::msg::Image::ConstShared
 }
 
 void VisionNode::DepthCallback(const sensor_msgs::msg::Image::ConstSharedPtr &msg) {
-    std::cout << "new depth received" << std::endl;
+    if (verbose_) {
+        std::cout << "new depth received" << std::endl;
+    }
     // cv_bridge::CvImagePtr cv_ptr;
     cv::Mat img;
     try {

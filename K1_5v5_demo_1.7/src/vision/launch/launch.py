@@ -21,6 +21,7 @@ def handle_configuration(context, *args, **kwargs):
 
     show_det = LaunchConfiguration('show_det')
     show_seg = LaunchConfiguration('show_seg')
+    verbose = LaunchConfiguration('verbose')
     save_data = LaunchConfiguration('save_data')
     save_depth = LaunchConfiguration('save_depth')
     offline_mode = LaunchConfiguration('offline_mode')
@@ -40,6 +41,7 @@ def handle_configuration(context, *args, **kwargs):
                 'offline_mode': offline_mode,
                 'show_det': show_det,
                 'show_seg': show_seg,
+                'verbose': verbose,
                 'save_data': save_data,
                 'save_depth': save_depth,
                 'save_fps': save_fps,
@@ -71,6 +73,11 @@ def generate_launch_description():
             "show_seg",
             default_value='false',
             description="Show segmentation result"
+        ),
+        DeclareLaunchArgument(
+            "verbose",
+            default_value='false',
+            description="Print per-frame vision debug logs (disable in matches)"
         ),
         DeclareLaunchArgument(
             "save_data",
