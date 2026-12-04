@@ -102,6 +102,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_features(test_chase_prediction PRIVATE cxx_std_17)
   add_test(NAME test_chase_prediction COMMAND test_chase_prediction)
+
+  add_executable(test_opponent_half_scan test/test_opponent_half_scan.cpp)
+  target_include_directories(test_opponent_half_scan PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_features(test_opponent_half_scan PRIVATE cxx_std_17)
+  add_test(NAME test_opponent_half_scan COMMAND test_opponent_half_scan)
 endif()
 
 ament_package()

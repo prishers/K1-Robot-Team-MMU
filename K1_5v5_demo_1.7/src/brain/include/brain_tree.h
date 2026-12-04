@@ -9,6 +9,7 @@
 #include <rclcpp/rclcpp.hpp> 
 
 #include "types.h"
+#include "utils/opponent_half_scan.h"
 
 class Brain;
 
@@ -199,12 +200,19 @@ class RobotFindBall : public StatefulActionNode
 {
 public:
     RobotFindBall(const string &name, const NodeConfig &config, Brain *_brain) : StatefulActionNode(name, config), brain(_brain) {}
-    static PortsList providedPorts() { return { InputPort<double>("vyaw_limit", 1.0, "") }; }
+    static PortsList providedPorts() {
+        return {
+            InputPort<double>("vyaw_limit", 1.0, ""),
+            InputPort<bool>("prefer_opponent_half", false, "Face the opponent's half once before a full scan")
+        };
+    }
     NodeStatus onStart() override;
     NodeStatus onRunning() override;
     void onHalted() override;
 private:
     double _turnDir = 1.0;
+    std::optional<ball_search::OpponentHalfScan> _opponentHalfScan;
+    rclcpp::Time _opponentHalfScanStartedAt;
     Brain *brain;
 };
 

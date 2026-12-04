@@ -117,6 +117,16 @@ bool kickoffTacticalPhase(Brain *brain)
         brain->tree->getEntry<string>("player_role") == "striker";
 }
 
+bool isOpenPlay(Brain *brain)
+{
+    return brain->tree->getEntry<string>("gc_game_state") == "PLAY" &&
+        brain->tree->getEntry<string>("gc_game_sub_state_type") == "NONE" &&
+        !brain->tree->getEntry<bool>("gc_play_stopped") &&
+        !brain->tree->getEntry<bool>("penalty_kick_active") &&
+        !brain->data->isKickingOff && !brain->data->isOpponentKickingOff &&
+        !brain->data->isFreekickKickingOff;
+}
+
 int kickoffGroupRank(Brain *brain)
 {
     if (brain->data->kickoffStrikerGroupLatched) {
@@ -586,13 +596,9 @@ NodeStatus Chase::tick()
             data.ballDetected && data.ballEstIsRolling &&
             data.ballPosPredictTime.nanoseconds() > 0 &&
             data.ballPosPredictTime == data.ball.timePoint &&
-            !data.isKickingOff && !data.isOpponentKickingOff && !data.isFreekickKickingOff &&
             brain->tree->getEntry<bool>("odom_calibrated") &&
             brain->tree->getEntry<string>("player_role") == "striker" &&
-            brain->tree->getEntry<string>("gc_game_state") == "PLAY" &&
-            brain->tree->getEntry<string>("gc_game_sub_state_type") == "NONE" &&
-            !brain->tree->getEntry<bool>("gc_play_stopped") &&
-            !brain->tree->getEntry<bool>("penalty_kick_active")) {
+            isOpenPlay(brain)) {
             const auto &field = brain->config->fieldDimensions;
             const double stepMs = brain->get_parameter("ball_predictor.step_interval").as_double();
             chaseBall = chase_prediction::leadTarget(
@@ -2607,12 +2613,7 @@ void StandStill::onHalted()
 
 NodeStatus RobotFindBall::onStart()
 {
-    auto log = [=](string msg) {
-        // brain->log->setTimeNow();
-        // brain->log->log("debug/RobotFindBall", rerun::TextLog(msg));
-    };
-    log("RobotFindBall onStart");
-
+    _opponentHalfScan.reset();
     if (brain->data->ballDetected)
     {
         brain->client->setVelocity(0, 0, 0);
@@ -2620,17 +2621,19 @@ NodeStatus RobotFindBall::onStart()
     }
     _turnDir = brain->data->ball.yawToRobot > 0 ? 1.0 : -1.0;
 
+    bool preferOpponentHalf = false;
+    getInput("prefer_opponent_half", preferOpponentHalf);
+    if (preferOpponentHalf && isOpenPlay(brain) &&
+        brain->tree->getEntry<bool>("odom_calibrated") &&
+        brain->get_parameter("strategy.enable_field_aware_ball_search").as_bool()) {
+        _opponentHalfScan.emplace();
+        _opponentHalfScanStartedAt = brain->get_clock()->now();
+    }
     return NodeStatus::RUNNING;
 }
 
 NodeStatus RobotFindBall::onRunning()
 {
-    auto log = [=](string msg) {
-        // brain->log->setTimeNow();
-        // brain->log->log("debug/RobotFindBall", rerun::TextLog(msg));
-    };
-    log("RobotFindBall onRunning");
-
     if (brain->data->ballDetected)
     {
         brain->client->setVelocity(0, 0, 0);
@@ -2640,26 +2643,28 @@ NodeStatus RobotFindBall::onRunning()
     double vyawLimit;
     getInput("vyaw_limit", vyawLimit);
 
-    double vx = 0;
-    double vy = 0;
-    double vtheta = 0;
-    if (brain->data->ball.range < 0.3)
-    { // 记忆中的球位置太近了, 后退一点
-      // vx = cap(-brain->data->ball.posToRobot.x, 0.2, -0.2);
-      // vy = cap(-brain->data->ball.posToRobot.y, 0.2, -0.2);
+    if (_opponentHalfScan) {
+        if (isOpenPlay(brain) && brain->tree->getEntry<bool>("odom_calibrated") &&
+            brain->get_parameter("strategy.enable_field_aware_ball_search").as_bool()) {
+            const auto &pose = brain->data->robotPoseToField;
+            const auto turnSpeed = _opponentHalfScan->turnSpeed(
+                brain->msecsSince(_opponentHalfScanStartedAt), {pose.x, pose.y, pose.theta},
+                brain->config->fieldDimensions.length,
+                std::min(vyawLimit, brain->config->vthetaLimit));
+            if (turnSpeed) {
+                brain->client->setVelocity(0, 0, *turnSpeed, false, false, false);
+                return NodeStatus::RUNNING;
+            }
+        }
+        _opponentHalfScan.reset();
     }
-    // vtheta = _turnDir > 0 ? vyawLimit : -vyawLimit;
     brain->client->setVelocity(0, 0, vyawLimit * _turnDir);
     return NodeStatus::RUNNING;
 }
 
 void RobotFindBall::onHalted()
 {
-    auto log = [=](string msg) {
-        // brain->log->setTimeNow();
-        // brain->log->log("debug/RobotFindBall", rerun::TextLog(msg));
-    };
-    log("RobotFindBall onHalted");
+    _opponentHalfScan.reset();
     _turnDir = 1.0;
 }
 
