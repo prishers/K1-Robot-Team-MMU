@@ -24,95 +24,118 @@ brain_node:
       min_vx: 0.18
       min_vy: 0.15
       min_vtheta: 0.22
-      vx_limit: 1.6
-      vy_limit: 0.8
-      vtheta_limit: 1.5 
+      # Global command clamps. Keeper/local limits remain lower.
+      vx_limit: 1.7
+      vy_limit: 0.85
+      vtheta_limit: 1.6
 
     strategy:
-      ball_confidence_threshold: 60.0 
-      ball_confidence_decay_rate: 3.0 
-      enable_stable_kick: false 
-      ball_memory_timeout: 3.0 
-      ball_lost_msecs: 1000.0
-      tm_ball_dist_threshold: 1.5  
-      limit_near_ball_speed: false 
-      near_ball_speed_limit: 0.6 
-      near_ball_range: 2.0 
-      soft_kickoff: true          # 所有开球(比赛开球/任意球/角球/门球)均用软速度，降低出界/失误风险
-      soft_kickoff_speed: 0.3
-      kick_range: 1.0 
-      kick_theta_range: 0.2 
-      # 球离边线多远认为出界(m). 之前默认 2.0 会让机器人追球出场.
+      # Counterpress profile: aggressive but penalty-aware.
+      # Beat stock demo to loose balls, punish hesitation, keep safety gates on.
+      draw_mode: false
+      ball_confidence_threshold: 55.0
+      ball_confidence_decay_rate: 2.5
+      enable_stable_kick: false
+      ball_memory_timeout: 3.5
+      ball_lost_msecs: 1200.0
+      tm_ball_dist_threshold: 1.5
+      limit_near_ball_speed: false
+      near_ball_speed_limit: 0.65
+      near_ball_range: 1.8
+      soft_kickoff: true          # Keep kickoff soft to avoid out-of-bounds / mis-kick
+      soft_kickoff_speed: 0.35
+      kick_range: 1.05
+      kick_theta_range: 0.22
+      # Ball is considered out when its centre is this far beyond the field line.
       ball_out_threshold: 0.6
-      abort_kick_when_ball_moved: true 
-      abort_kick_ball_move_threshold: 0.3 
-      abort_shoot_when_ball_moved: true  
-      limit_speed_near_border: false 
+      abort_kick_when_ball_moved: true
+      abort_kick_ball_move_threshold: 0.32
+      abort_shoot_when_ball_moved: true
+      limit_speed_near_border: false
       near_border_speed_limit: 0.5
-      near_border_dist_threshold: -1.0 
-      enable_bypass: false 
-      enable_shoot: false 
-      enable_directional_kick: false 
-      goalie_visual_kick_cooldown_ms: 600.0
-      goalie_visual_kick_max_ball_range: 5.0
-      goalie_visual_kick_max_direction_error: 1.2 # 守门员启动视觉踢球前，球方向与解围方向的最大误差(rad)
-      goalie_simple_x_kp: 0.9
-      goalie_simple_y_kp: 2.2
-      goalie_simple_threat_vxf: -0.03
-      goalie_simple_predict_min_vxf: 0.06
-      goalie_simple_t_goal_max: 8.0
+      near_border_dist_threshold: -1.0
+      enable_bypass: false
+      enable_shoot: true
+      enable_directional_kick: false
+      # Keeper stays defensive; striker applies pressure.
+      goalie_visual_kick_cooldown_ms: 900.0
+      goalie_visual_kick_max_ball_range: 3.2
+      goalie_visual_kick_max_direction_error: 1.0 # Keeper clears only when safely facing away
+      goalie_simple_x_kp: 0.8
+      goalie_simple_y_kp: 2.3
+      goalie_simple_threat_vxf: -0.02
+      goalie_simple_predict_min_vxf: 0.05
+      goalie_simple_t_goal_max: 9.0
       goalie_simple_t_plane_min: 0.02
       goalie_simple_t_plane_max: 6.0
-      goalie_simple_vy_max: 0.8
-      goalie_simple_vx_max: 1.2
-      goalie_simple_vtheta_kp: 1.4
+      goalie_simple_vy_max: 0.85
+      goalie_simple_vx_max: 1.0
+      goalie_simple_vtheta_kp: 1.5
       goalie_simple_vtheta_limit: 1.5
       shoot:
-        threat_threshold: -2.0 
-        xmin: 0.3
-        xmax: 0.6
-        ymin: -0.3
-        ymax: 0.3
+        # Lower (more negative) means shoot more readily when not under threat.
+        threat_threshold: -2.5
+        xmin: 0.25
+        xmax: 0.7
+        ymin: -0.35
+        ymax: 0.35
 
       power_shoot:
-        enable: true 
-        use_for_kickoff: false 
-        # 球贴脚时先做控制触球(visual kick), 不要直接大力抽射.
+        enable: true
+        use_for_kickoff: false
+        # Keep xmin conservative so the ball is controlled before a power strike.
         xmin: 0.3
-        xmax: 1.0 
-        ymin: -0.3 
-        ymax: 0.3 
+        xmax: 1.1
+        ymin: -0.35
+        ymax: 0.35
       enable_auto_visual_kick: true
-      auto_visual_kick_enable_dist_min: 0.05 # 避免将本体的部分识别为球
-      auto_visual_kick_enable_dist_max: 5.0
-      auto_visual_kick_enable_angle: 1.5
-      auto_visual_kick_max_direction_error: 1.0 # 未对准期望踢球方向时继续 Adjust，不直接进入 VisualKick
+      auto_visual_kick_enable_dist_min: 0.05 # Avoid treating the robot body as ball
+      auto_visual_kick_enable_dist_max: 5.5
+      auto_visual_kick_enable_angle: 1.6
+      auto_visual_kick_max_direction_error: 1.1 # Aggressive but still aligned before kick
       auto_visual_kick:
-        # 缩短"看到球 -> 出脚"的确认时间, 减少反应延迟并形成连续的小触球.
-        real_ball_hold_ms: 250.0
-        current_real_ball_max_age_ms: 300.0
-        near_ball_memory_reject_range: 0.45
+        # Fast confirmation for counterpress; still requires a real ball sample.
+        real_ball_hold_ms: 200.0
+        current_real_ball_max_age_ms: 350.0
+        near_ball_memory_reject_range: 0.40
         allow_predicted_kick_msg: true
-        allow_memory_kick_msg: true
+        allow_memory_kick_msg: false
         kick_msg_real_ball_max_age_ms: 300.0
-        no_detection_kick_msg_reject_range: 0.45
-        startup_decelerate_ms: 80.0
-        exit_decelerate_ms: 140.0
+        no_detection_kick_msg_reject_range: 0.40
+        startup_decelerate_ms: 70.0
+        exit_decelerate_ms: 120.0
         max_parallel_count: 1
         yield_my_cost_min: 4.0
-        no_progress_timeout_ms: 3500.0
-        progress_range_delta: 0.12
-        progress_ball_forward_delta: 0.15
-        max_total_ms: 14000.0
+        no_progress_timeout_ms: 3200.0
+        progress_range_delta: 0.10
+        progress_ball_forward_delta: 0.12
+        max_total_ms: 12000.0
         max_extra_rounds: 1
+      # Hesitation punish: when an opponent blocks the ball, sidestep/pull back
+      # safely instead of pushing. "Tackle" is used lightly - no contact.
+      hesitation_dodge:
+        enable: true
+        # Opponent/obstacle within this distance in front of ball is a block.
+        block_dist: 0.55
+        # Trigger when ball is close enough to contest.
+        ball_range_max: 1.2
+        # Lateral dodge speed and back-off speed (m/s).
+        side_speed: 0.45
+        back_speed: 0.15
+        # How long to hold dodge direction before re-evaluating (ms).
+        hold_msecs: 700.0
+        # Do not start another dodge until this cooldown has elapsed (ms).
+        cooldown_ms: 1200.0
+        # Minimum clearance to commit to a dodge lane.
+        lane_clear_dist: 0.75
       cooperation:
-        enable_role_switch: true 
-        ball_control_cost_threshold: 5.0 
+        enable_role_switch: true
+        ball_control_cost_threshold: 4.0
         goalie_comm_fresh_msecs: 700.0
         goalie_comm_stable_msecs: 400.0
-        goalie_distance_tie_margin: 0.15
-        goalie_fallback_use_gc_goalie: true # 通信暂时不完整时优先沿用裁判机守门员，避免错误球员跑向门前
-        goalie_attack_handoff: true
+        goalie_distance_tie_margin: 0.20
+        goalie_fallback_use_gc_goalie: true # Prefer GC goalie assignment when comms are stale
+        goalie_attack_handoff: false # Keeper stays back; striker handles counterpress
       far_set_play_search:
         enable: true                 # 任一方门球/角球很远且看不到球时，先去球应出现的半场搜索
         trigger_x: 0.5               # 越过中线至少 0.5 m 才算进入目标半场，避免在中线附近反复切换
@@ -144,12 +167,13 @@ brain_node:
       freekick_start_placing_safe_distance: 0.5 
       freekick_start_placing_avoid_secs: 1.5 
       obstacle_memory_msecs: 500. 
-      # 追球/踢球时也避障, 避免推人判罚; 用转向绕行而不是急停, 保持进攻连续性.
+      # Keep avoidance on during chase/kick to prevent pushing fouls.
+      # Slightly tighter than balanced for pressure, but still safe.
       avoid_during_kick: true
-      kick_ao_safe_dist: 0.7
+      kick_ao_safe_dist: 0.65
       kick_ao_use_shoot: false
       avoid_during_chase: true
-      chase_ao_safe_dist: 0.8
+      chase_ao_safe_dist: 0.75
       always_turn_left: false 
 
     RLVisionKick:

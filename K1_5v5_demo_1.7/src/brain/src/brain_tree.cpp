@@ -173,6 +173,7 @@ void BrainTree::init()
     REGISTER_BUILDER(SimpleChase)
     REGISTER_BUILDER(Adjust)
     REGISTER_BUILDER(Kick)
+    REGISTER_BUILDER(HesitationDodge)
     REGISTER_BUILDER(StandStill)
     REGISTER_BUILDER(CalcKickDir)
     REGISTER_BUILDER(StrikerDecide)
@@ -1665,7 +1666,39 @@ NodeStatus StrikerDecide::tick() {
         visualKickDirectionReady &&
         visualKickNearRealBall(brain);
 
-    if (nearBallVisualKick)
+    // Counterpress hesitation punish: when an opponent blocks the ball and the
+    // striker is close, sidestep/back off instead of pushing. This is the
+    // no-contact equivalent of a light "tackle".
+    bool dodgeEnable = false;
+    double dodgeBlockDist = 0.55;
+    double dodgeBallRangeMax = 1.2;
+    double dodgeCooldownMs = 1200.0;
+    brain->get_parameter("strategy.hesitation_dodge.enable", dodgeEnable);
+    brain->get_parameter("strategy.hesitation_dodge.block_dist", dodgeBlockDist);
+    brain->get_parameter("strategy.hesitation_dodge.ball_range_max", dodgeBallRangeMax);
+    brain->get_parameter("strategy.hesitation_dodge.cooldown_ms", dodgeCooldownMs);
+    const double obstacleAhead = brain->distToObstacle(ballYaw);
+    const bool dodgeBlocked =
+        dodgeEnable &&
+        !kickoffHold &&
+        !brain->tree->getEntry<bool>("ball_out") &&
+        !brain->data->isFreekickKickingOff &&
+        brain->data->ballDetected &&
+        ballRange > 0.05 &&
+        ballRange < dodgeBallRangeMax &&
+        obstacleAhead < dodgeBlockDist &&
+        (!_hasDodged || brain->msecsSince(_lastDodgeTime) > dodgeCooldownMs);
+
+    if (dodgeBlocked)
+    {
+        newDecision = "dodge";
+        _lastDodgeTime = brain->get_clock()->now();
+        _hasDodged = true;
+        brain->data->tmImInVisualKick = false;
+        color = 0x00FF80FF;
+        log(format("hesitation dodge: range=%.2f obstacle=%.2f", ballRange, obstacleAhead));
+    }
+    else if (nearBallVisualKick)
     {
         // 近球是本机的即时优先级，不再受 lead、cost rank 或开球待命分组限制。
         newDecision = "auto_visual_kick";
@@ -2177,6 +2210,83 @@ void Kick::onHalted()
     _startTime -= rclcpp::Duration(100, 0);
 }
 
+
+NodeStatus HesitationDodge::onStart()
+{
+    _startTime = brain->get_clock()->now();
+
+    // Pick the side with more space around the ball direction.
+    double laneClearDist = 0.75;
+    brain->get_parameter("strategy.hesitation_dodge.lane_clear_dist", laneClearDist);
+    const double ballYaw = brain->data->ball.yawToRobot;
+    auto safeDirs = brain->findSafeDirections(ballYaw, laneClearDist);
+    const bool leftFound = safeDirs[0] > 0.5;
+    const bool rightFound = safeDirs[2] > 0.5;
+    if (leftFound && rightFound) {
+        const double leftDelta = fabs(toPInPI(safeDirs[1] - ballYaw));
+        const double rightDelta = fabs(toPInPI(safeDirs[3] - ballYaw));
+        _dodgeDir = leftDelta <= rightDelta ? 1.0 : -1.0;
+    } else if (leftFound) {
+        _dodgeDir = 1.0;
+    } else if (rightFound) {
+        _dodgeDir = -1.0;
+    } else {
+        _dodgeDir = 1.0;
+    }
+    return NodeStatus::RUNNING;
+}
+
+NodeStatus HesitationDodge::onRunning()
+{
+    if (!brain->tree->getEntry<bool>("ball_location_known") ||
+        brain->tree->getEntry<bool>("ball_out")) {
+        brain->client->setVelocity(0.0, 0.0, 0.0);
+        return NodeStatus::SUCCESS;
+    }
+
+    double blockDist = 0.55;
+    double holdMsecs = 700.0;
+    double sideSpeed = 0.45;
+    double backSpeed = 0.15;
+    brain->get_parameter("strategy.hesitation_dodge.block_dist", blockDist);
+    brain->get_parameter("strategy.hesitation_dodge.hold_msecs", holdMsecs);
+    brain->get_parameter("strategy.hesitation_dodge.side_speed", sideSpeed);
+    brain->get_parameter("strategy.hesitation_dodge.back_speed", backSpeed);
+
+    const double ballYaw = brain->data->ball.yawToRobot;
+    const double obstacleDist = brain->distToObstacle(ballYaw);
+
+    // Opponent is no longer blocking: let the normal striker logic continue.
+    if (obstacleDist > blockDist) {
+        brain->client->setVelocity(0.0, 0.0, 0.0);
+        return NodeStatus::SUCCESS;
+    }
+
+    // Sidestep around the ball while backing off slightly. This keeps the robot
+    // clear of the opponent and re-opens a lane toward the goal.
+    const double sideAngle = ballYaw + _dodgeDir * M_PI / 2.0;
+    double vx = sideSpeed * cos(sideAngle) - backSpeed * cos(ballYaw);
+    double vy = sideSpeed * sin(sideAngle) - backSpeed * sin(ballYaw);
+    double vtheta = ballYaw * 1.2;
+
+    const double vxCap = brain->config->vxLimit;
+    const double vyCap = brain->config->vyLimit;
+    const double vthetaCap = brain->config->vthetaLimit;
+    vx = cap(vx, vxCap, -vxCap);
+    vy = cap(vy, vyCap, -vyCap);
+    vtheta = cap(vtheta, vthetaCap, -vthetaCap);
+
+    brain->client->setVelocity(vx, vy, vtheta);
+    if (brain->msecsSince(_startTime) >= holdMsecs) {
+        return NodeStatus::SUCCESS;
+    }
+    return NodeStatus::RUNNING;
+}
+
+void HesitationDodge::onHalted()
+{
+    brain->client->setVelocity(0.0, 0.0, 0.0);
+}
 
 rclcpp::Time RLVisionKick::_lastExitTime = rclcpp::Time(0, 0, RCL_ROS_TIME);
 

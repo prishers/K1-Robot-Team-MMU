@@ -86,6 +86,9 @@ private:
     double lastDeltaDir = 0.0;
     bool hasLastDeltaDir = false;
     rclcpp::Time timeLastTick;
+    // Counterpress hesitation dodge cooldown so the striker does not loop.
+    rclcpp::Time _lastDodgeTime;
+    bool _hasDodged = false;
 };
 
 class NewDecide : public SyncActionNode
@@ -319,6 +322,22 @@ private:
     double _speed = 0.0;
     double _minRange = 0.0;
     tuple<double, double, double> _calcSpeed();
+};
+
+// Counterpress hesitation dodge: sidestep around a blocking opponent instead
+// of pushing. "Tackle" is used lightly - no physical contact intended.
+class HesitationDodge : public StatefulActionNode
+{
+public:
+    HesitationDodge(const string &name, const NodeConfig &config, Brain *_brain) : StatefulActionNode(name, config), brain(_brain) {}
+    static PortsList providedPorts() { return {}; }
+    NodeStatus onStart() override;
+    NodeStatus onRunning() override;
+    void onHalted() override;
+private:
+    Brain *brain;
+    rclcpp::Time _startTime;
+    double _dodgeDir = 1.0; // +1 left, -1 right
 };
 
 class Shoot : public StatefulActionNode
