@@ -34,6 +34,8 @@
                   <ReactiveSequence _while="goalie_mode == 'guard_defend'">
                      <Intercept2 dist_to_goalline="1.0" />
                   </ReactiveSequence>
+                  <Adjust _while="goalie_mode == 'kick_reposition'" position="kick_recovery" />
+                  <SetVelocity _while="goalie_mode == 'kick_safety_hold'" />
                </Sequence>
             </ReactiveSequence>
          </ReactiveSequence>

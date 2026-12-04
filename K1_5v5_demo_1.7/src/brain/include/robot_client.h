@@ -46,10 +46,12 @@ public:
      * @return int , 0 表示执行成功
      * 
     */
-    int setVelocity(double x, double y, double theta, bool applyMinX=true, bool applyMinY=true, bool applyMinTheta=true);
+    int setVelocity(double x, double y, double theta,
+                    bool applyMinX=true, bool applyMinY=true, bool applyMinTheta=true,
+                    bool walkKick=false);
 
     // 在不转向的情况下, 以某个角度和速度移动
-    int crabWalk(double angle, double speed);
+    int crabWalk(double angle, double speed, bool walkKick=false);
 
     /**
      * @brief 以速度模式走向球场坐标系中的某个 Pose, 注意最后朝向也要达到

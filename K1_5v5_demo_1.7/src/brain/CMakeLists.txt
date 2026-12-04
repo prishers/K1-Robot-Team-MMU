@@ -108,6 +108,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_features(test_opponent_half_scan PRIVATE cxx_std_17)
   add_test(NAME test_opponent_half_scan COMMAND test_opponent_half_scan)
+
+  add_executable(test_kick_safety test/test_kick_safety.cpp)
+  target_include_directories(test_kick_safety PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_features(test_kick_safety PRIVATE cxx_std_17)
+  add_test(NAME test_kick_safety COMMAND test_kick_safety)
 endif()
 
 ament_package()

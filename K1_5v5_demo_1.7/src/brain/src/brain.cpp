@@ -484,14 +484,46 @@ void Brain::tick()
     }
 }
 
-void Brain::pubKickMsg() {
-    if (!pubKickBall) return;
-    const bool goalieVisualKick =
-        tree->getEntry<string>("player_role") == "goal_keeper" &&
-        (data->goalieVisualKickSubState == "block_kick" ||
-         data->goalieVisualKickSubState == "intercept_kick");
+kick_safety::Field Brain::kickField() const
+{
+    const auto &field = config->fieldDimensions;
+    return {field.length / 2.0, field.width / 2.0, field.goalWidth / 2.0};
+}
+
+bool Brain::hasTrustedKickPose()
+{
+    const auto &pose = data->robotPoseToField;
+    return tree->getEntry<bool>("odom_calibrated") && !isFallLocalizationHoldActive() &&
+        std::isfinite(pose.theta) && kick_safety::insideField({pose.x, pose.y}, kickField());
+}
+
+bool Brain::isKickDirectionSafe(const Point &ball, double direction)
+{
+    return hasTrustedKickPose() && !tree->getEntry<bool>("ball_out") &&
+        !tree->getEntry<bool>("gc_play_stopped") &&
+        kick_safety::directionSafe({ball.x, ball.y}, direction, kickField());
+}
+
+bool Brain::isWalkKickSafe()
+{
+    const double commandAngle = data->ball.yawToRobot + config->yawOffset;
+    return isWalkKickVelocitySafe(std::cos(commandAngle) * config->vxFactor, std::sin(commandAngle));
+}
+
+bool Brain::isWalkKickVelocitySafe(double vx, double vy)
+{
+    const auto &ball = data->ball;
+    if (!data->ballDetected || ball.timePoint.nanoseconds() <= 0) return false;
+    const double ageMs = msecsSince(ball.timePoint);
+    return ageMs >= 0.0 && ageMs <= 500.0 && std::isfinite(vx) && std::isfinite(vy) &&
+        std::hypot(vx, vy) > 1e-6 &&
+        isKickDirectionSafe(ball.posToField, data->robotPoseToField.theta + std::atan2(vy, vx));
+}
+
+std::optional<Brain::VisualKickTarget> Brain::safeVisualKickTarget(bool goalieKick)
+{
     const bool goalieInterceptTarget =
-        goalieVisualKick &&
+        goalieKick &&
         data->goalieVisualKickSubState == "intercept_kick" &&
         data->goalieVisualKickTargetValid &&
         std::isfinite(data->goalieVisualKickTargetField.x) &&
@@ -512,8 +544,7 @@ void Brain::pubKickMsg() {
     predictedRejectRange = std::clamp(predictedRejectRange, 0.3, 3.0);
 
     const bool realBallFresh = data->ballDetected &&
-        (!data->tmImInVisualKick ||
-         (realBallAgeMs >= 0.0 && realBallAgeMs <= realBallMaxAgeMs));
+        realBallAgeMs >= 0.0 && realBallAgeMs <= realBallMaxAgeMs;
     const double predictedRange = std::hypot(
         data->ball.reliablePredictPosToRobot.x,
         data->ball.reliablePredictPosToRobot.y);
@@ -543,8 +574,34 @@ void Brain::pubKickMsg() {
         ballField = data->ball.posToField;
         ballRobot = {data->ball.posToRobot.x, data->ball.posToRobot.y, 0.0};
     } else {
-        return;
+        return std::nullopt;
     }
+
+    const double direction = goalieKick ? kick_geometry::directionToOpponentGoal(
+        ballField.x, ballField.y, kickField().halfLength) : data->kickDir;
+    const auto safeContact = [&](const Point &field, double x, double y) {
+        return std::isfinite(x) && std::isfinite(y) && std::hypot(x, y) > 1e-6 &&
+            isKickDirectionSafe(field, direction) &&
+            isKickDirectionSafe(field, data->robotPoseToField.theta + std::atan2(y, x));
+    };
+    if (!safeContact(ballField, ballRobot.x, ballRobot.y) ||
+        (goalieInterceptTarget && realBallFresh && data->ball.range <= 1.0 &&
+         !safeContact(data->ball.posToField, data->ball.posToRobot.x, data->ball.posToRobot.y))) {
+        return std::nullopt;
+    }
+    return VisualKickTarget{ballField, ballRobot, direction};
+}
+
+void Brain::pubKickMsg()
+{
+    if (!pubKickBall) return;
+    const bool goalieVisualKick = tree->getEntry<string>("player_role") == "goal_keeper" &&
+        (data->goalieVisualKickSubState == "block_kick" ||
+         data->goalieVisualKickSubState == "intercept_kick");
+    const auto target = safeVisualKickTarget(goalieVisualKick);
+    if (!target) return;
+    const auto &ballField = target->ballField;
+    const auto &ballRobot = target->ballRobot;
 
     brain::msg::Kick kickMsg;
     kickMsg.header.stamp = get_clock()->now();
@@ -553,10 +610,7 @@ void Brain::pubKickMsg() {
 
     double goal_x = config->fieldDimensions.length / 2;
     double goal_y = 0.0;
-    const double clearanceDir = kick_geometry::directionToOpponentGoal(
-        ballField.x, ballField.y, goal_x);
-    kickMsg.dir = toPInPI((goalieVisualKick ? clearanceDir : data->kickDir)
-                         - data->robotPoseToField.theta);
+    kickMsg.dir = toPInPI(target->direction - data->robotPoseToField.theta);
     Pose2D goalPose;
     goalPose.x = goal_x;
     goalPose.y = goal_y;

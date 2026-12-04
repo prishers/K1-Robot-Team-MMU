@@ -127,6 +127,31 @@ bool isOpenPlay(Brain *brain)
         !brain->data->isFreekickKickingOff;
 }
 
+void moveAroundBallAfterRejectedKick(Brain *brain)
+{
+    const auto &pose = brain->data->robotPoseToField;
+    const auto &ball = brain->data->ball;
+    if (brain->hasTrustedKickPose() && brain->data->ballDetected &&
+        ball.timePoint.nanoseconds() > 0 && !brain->tree->getEntry<bool>("ball_out") &&
+        !brain->tree->getEntry<bool>("gc_play_stopped")) {
+        const double ageMs = brain->msecsSince(ball.timePoint);
+        const double speed = std::min({0.22, brain->config->vxLimit, brain->config->vyLimit});
+        if (ageMs >= 0.0 && ageMs <= 500.0 && speed > 0.0) {
+            const auto steps = kick_safety::sidestepDirections(
+                {pose.x, pose.y}, {ball.posToField.x, ball.posToField.y}, brain->kickField());
+            for (const auto &step : steps) {
+                if (step.x == 0.0 && step.y == 0.0) continue;
+                const double heading = std::atan2(step.y, step.x) - pose.theta;
+                if (brain->distToObstacle(toPInPI(heading)) < 0.65) continue;
+                brain->client->setVelocity(speed * std::cos(heading), speed * std::sin(heading),
+                                           0.0, false, false, false);
+                return;
+            }
+        }
+    }
+    brain->client->setVelocity(0, 0, 0);
+}
+
 int kickoffGroupRank(Brain *brain)
 {
     if (brain->data->kickoffStrikerGroupLatched) {
@@ -251,6 +276,7 @@ void BrainTree::initEntry()
     setEntry<bool>("ball_location_known", false);
     setEntry<bool>("tm_ball_pos_reliable", false);
     setEntry<bool>("ball_out", false);
+    setEntry<bool>("walk_kick_safety_rejected", false);
     setEntry<bool>("track_ball", true);
     setEntry<bool>("odom_calibrated", false);
     setEntry<string>("decision", "");
@@ -1403,6 +1429,13 @@ NodeStatus KickoffStand::tick()
 
 NodeStatus Adjust::tick()
 {
+    string position;
+    getInput("position", position);
+    if (position == "kick_recovery") {
+        moveAroundBallAfterRejectedKick(brain);
+        return NodeStatus::SUCCESS;
+    }
+
     if (!brain->tree->getEntry<bool>("ball_location_known"))
     {
         return NodeStatus::SUCCESS;
@@ -1422,9 +1455,6 @@ NodeStatus Adjust::tick()
     getInput("no_turn_threshold", noTurnThreshold);
     turnFirstThreshold = turnThreshold;
     getInput("turn_first_threshold", turnFirstThreshold);
-    string position;
-    getInput("position", position);
-
     double vx = 0, vy = 0, vtheta = 0;
     double kickDir = (position == "defense") ?
         atan2(brain->data->ball.posToField.y, brain->data->ball.posToField.x + brain->config->fieldDimensions.length / 2)
@@ -1526,6 +1556,13 @@ NodeStatus CalcKickDir::tick()
             -fd.length / 2.0, 0.0, bPos.x, bPos.y, shootDir);
     }
 
+    const auto kickField = brain->kickField();
+    if (!kick_safety::directionSafe({bPos.x, bPos.y}, nextKickDir, kickField) &&
+        kick_safety::directionSafe({bPos.x, bPos.y}, shootDir, kickField)) {
+        nextKickType = "shoot";
+        nextKickDir = shootDir;
+        color = 0x00FF00FF;
+    }
     brain->data->kickType = nextKickType;
     brain->data->kickDir = kick_geometry::normalizeAngle(nextKickDir);
 
@@ -1752,12 +1789,7 @@ NodeStatus StrikerDecide::tick() {
     {
         if (brain->data->kickType == "cross") newDecision = "cross";
         else if (powerShootPossible) newDecision = "power_kick";
-        else { // kickType == kick
-            double threatThreshold;
-            brain->get_parameter("strategy.shoot.threat_threshold", threatThreshold);
-            if (threatLevel < threatThreshold) newDecision = "safe_shoot";
-            else newDecision = "kick";
-        }        
+        else newDecision = "kick";
         color = 0x00FF00FF;
         brain->data->isFreekickKickingOff = false; // 只要进一次 kick, 就不算是 kickoff 阶段了.
     }
@@ -1765,6 +1797,19 @@ NodeStatus StrikerDecide::tick() {
     {
         newDecision = "adjust";
         color = 0xFFFF00FF;
+    }
+
+    const bool walkKickRejected = brain->tree->getEntry<bool>("walk_kick_safety_rejected");
+    brain->tree->setEntry<bool>("walk_kick_safety_rejected", false);
+    const bool walkKick = newDecision == "kick" || newDecision == "power_kick" ||
+        newDecision == "cross";
+    const bool adjustingNearBall = newDecision == "adjust" && brain->data->ballDetected &&
+        ballRange <= KICK_RANGE;
+    if (((walkKick || adjustingNearBall) && (walkKickRejected || !brain->isWalkKickSafe())) ||
+        (newDecision == "auto_visual_kick" && !brain->safeVisualKickTarget(false))) {
+        if (!brain->hasTrustedKickPose()) newDecision = "kick_safety_hold";
+        else if (!brain->data->ballDetected) newDecision = "find";
+        else newDecision = "kick_reposition";
     }
 
     if (newDecision != "auto_visual_kick") {
@@ -1906,7 +1951,17 @@ NodeStatus Analyze2::tick()
         brain->data->robotPoseToField.theta + std::atan2(source.robot.y, source.robot.x));
     const double clearanceDirectionError = kick_geometry::angleDistance(
         desiredClearanceDir, sourceDirField);
-    const bool clearanceDirectionReady = target.interceptEntryReady ||
+    const bool clearanceSafe = brain->isKickDirectionSafe(source.field, desiredClearanceDir) &&
+        brain->isKickDirectionSafe(source.field, sourceDirField);
+    const auto &robotPose = brain->data->robotPoseToField;
+    const auto &intercept = target.targetField;
+    const bool interceptSafe = target.targetValid &&
+        brain->isKickDirectionSafe(intercept, kick_geometry::directionToOpponentGoal(
+            intercept.x, intercept.y, brain->kickField().halfLength)) &&
+        brain->isKickDirectionSafe(intercept, std::atan2(
+            intercept.y - robotPose.y, intercept.x - robotPose.x));
+    const bool canIntercept = target.interceptEntryReady && interceptSafe;
+    const bool clearanceDirectionReady = canIntercept ||
         clearanceDirectionError <= maxDirectionError;
 
     bool teammateInVisualKick = false;
@@ -1919,16 +1974,17 @@ NodeStatus Analyze2::tick()
         }
     }
 
-    const bool baseReady = source.usable && brain->data->tmImLead &&
+    const bool canAttemptClearance = source.usable && brain->data->tmImLead &&
         !teammateInVisualKick &&
         (brain->data->tmMyCostRank == 0 || brain->data->tmMyCost < 2.0) &&
         source.range <= maxRange && cooldownOk &&
-        clearanceDirectionReady &&
         source.field.x < -brain->config->fieldDimensions.circleRadius - 2.0;
+    const bool baseReady = canAttemptClearance && clearanceSafe && clearanceDirectionReady;
     const double sessionMaxX = -brain->config->fieldDimensions.length / 2.0 +
         brain->config->fieldDimensions.penaltyAreaLength + 0.4;
     const bool sessionActive = active && visualKickMode && !forceIdle &&
-        source.usable && source.field.x <= sessionMaxX;
+        source.usable && clearanceSafe && source.field.x <= sessionMaxX &&
+        (currentMode != "intercept_kick" || interceptSafe);
     const bool visualKickReady = baseReady || sessionActive;
 
     if (!sessionActive && baseReady) {
@@ -1955,12 +2011,16 @@ NodeStatus Analyze2::tick()
     if (forceIdle) {
         nextMode = "guard_idle";
         _interceptKickDisabled = false;
+    } else if (canAttemptClearance && !brain->hasTrustedKickPose()) {
+        nextMode = "kick_safety_hold";
+    } else if (canAttemptClearance && !clearanceSafe && source.real && source.range <= 1.0) {
+        nextMode = "kick_reposition";
     } else if (!visualKickReady) {
         nextMode = brain->data->ballDetected ? "guard_defend" : "guard_idle";
         _interceptKickDisabled = false;
     } else if (currentMode == "intercept_kick" && sessionActive && !_interceptKickDisabled) {
         nextMode = "intercept_kick";
-    } else if (!_interceptKickDisabled && target.interceptEntryReady) {
+    } else if (!_interceptKickDisabled && canIntercept) {
         nextMode = "intercept_kick";
     } else {
         nextMode = "block_kick";
@@ -2069,6 +2129,11 @@ tuple<double, double, double> Kick::_calcSpeed() {
 
 NodeStatus Kick::onStart()
 {
+    if (!brain->isWalkKickSafe()) {
+        brain->client->setVelocity(0, 0, 0);
+        return NodeStatus::SUCCESS;
+    }
+
     _minRange = brain->data->ball.range;
     _speed = 0.1;
     bool avoidPushing;
@@ -2103,7 +2168,7 @@ NodeStatus Kick::onStart()
             softKickoff
             && (brain->data->isFreekickKickingOff || brain->data->isKickingOff)
             ) speed = softKickoffSpeed;
-        brain->client->crabWalk(angle, speed);
+        if (brain->client->crabWalk(angle, speed, true) != 0) return NodeStatus::SUCCESS;
     } else if (_state == "stablize") {
         brain->client->setVelocity(-0.05, 0, 0, true, false, false);
     }
@@ -2113,6 +2178,11 @@ NodeStatus Kick::onStart()
 
 NodeStatus Kick::onRunning()
 {
+    if (!brain->isWalkKickSafe()) {
+        brain->client->setVelocity(0, 0, 0);
+        return NodeStatus::SUCCESS;
+    }
+
     auto log = [=](string msg) {
         brain->log->setTimeNow();
         brain->log->log("debug/Kick", rerun::TextLog(msg));
@@ -2171,7 +2241,7 @@ NodeStatus Kick::onRunning()
                 softKickoff
                 && (brain->data->isFreekickKickingOff || brain->data->isKickingOff)
                 ) speed = softKickoffSpeed;
-                brain->client->crabWalk(angle, speed);
+                if (brain->client->crabWalk(angle, speed, true) != 0) return NodeStatus::SUCCESS;
             }
         return NodeStatus::RUNNING;
     } else if (_state == "kick") {
@@ -2188,7 +2258,7 @@ NodeStatus Kick::onRunning()
             double speed = getInput<double>("speed_limit").value();
             _speed += 0.08;
             speed = min(speed, _speed);
-            brain->client->crabWalk(angle, speed);
+            if (brain->client->crabWalk(angle, speed, true) != 0) return NodeStatus::SUCCESS;
         }
 
         return NodeStatus::RUNNING;
@@ -2236,7 +2306,7 @@ NodeStatus RLVisionKick::onStart()
         _progressKickDir = brain->data->kickDir;
     }
 
-    if (!visualKickBallUsable(brain, goalieKick)) {
+    if (!visualKickBallUsable(brain, goalieKick) || !brain->safeVisualKickTarget(goalieKick)) {
         brain->data->tmImInVisualKick = false;
         brain->tree->setEntry<bool>("goalie_block_kick_active", false);
         brain->data->goalieVisualKickSubState = "none";
@@ -2291,6 +2361,11 @@ NodeStatus RLVisionKick::onRunning()
         recordExitTime();
         _isDecelerating = false;
         _pendingRobocupWalk = false;
+        return NodeStatus::SUCCESS;
+    }
+
+    if (!_pendingRobocupWalk && !brain->safeVisualKickTarget(goalieKick)) {
+        onHalted();
         return NodeStatus::SUCCESS;
     }
 

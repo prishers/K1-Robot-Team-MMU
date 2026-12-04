@@ -3,6 +3,7 @@
 #include <string>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rerun.hpp>
 #include <opencv2/opencv.hpp>
@@ -44,6 +45,7 @@
 #include "locator.h"
 #include "robot_client.h"
 #include "ball_state_estimator.h"
+#include "utils/kick_safety.h"
 
 
 using namespace std;
@@ -157,6 +159,17 @@ public:
 
     // [临时内部使用] 发布球的位置, 以及踢球方向消息, 用于测试运控的新 kick 动作
     void pubKickMsg();
+    struct VisualKickTarget {
+        Point ballField;
+        Pose2D ballRobot;
+        double direction;
+    };
+    kick_safety::Field kickField() const;
+    bool hasTrustedKickPose();
+    bool isKickDirectionSafe(const Point &ball, double direction);
+    bool isWalkKickSafe();
+    bool isWalkKickVelocitySafe(double vx, double vy);
+    std::optional<VisualKickTarget> safeVisualKickTarget(bool goalieKick);
 
     // 用于动态调整 vision 的校准参数
     void pubCalParamMsg(double pitch, double yaw, double z);

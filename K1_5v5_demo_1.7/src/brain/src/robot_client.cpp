@@ -176,7 +176,8 @@ int RobotClient::waveHand(bool doWaveHand)
     return call(booster_interface::CreateWaveHandMsg(booster::robot::b1::HandIndex::kRightHand, doWaveHand ? booster::robot::b1::HandAction::kHandOpen : booster::robot::b1::HandAction::kHandClose));
 }
 
-int RobotClient::setVelocity(double x, double y, double theta, bool applyMinX, bool applyMinY, bool applyMinTheta)
+int RobotClient::setVelocity(double x, double y, double theta,
+                             bool applyMinX, bool applyMinY, bool applyMinTheta, bool walkKick)
 {
     if (brain->config->logVelocity) {
         brain->log->setTimeNow();
@@ -206,6 +207,12 @@ int RobotClient::setVelocity(double x, double y, double theta, bool applyMinX, b
     y = cap(y, brain->config->vyLimit, -brain->config->vyLimit);
     theta = cap(theta, brain->config->vthetaLimit, -brain->config->vthetaLimit);
 
+    // Check the actual velocity after gait minimums and limits have changed its heading.
+    const bool rejectedKick = walkKick && !brain->isWalkKickVelocitySafe(x, y);
+    if (rejectedKick) {
+        brain->tree->setEntry<bool>("walk_kick_safety_rejected", true);
+        x = y = theta = 0.0;
+    }
 
     // brain->log->log("RobotClient/velocity_out/x", rerun::Scalar(x));
     // brain->log->log("RobotClient/velocity_out/y", rerun::Scalar(y));
@@ -272,13 +279,13 @@ int RobotClient::setVelocity(double x, double y, double theta, bool applyMinX, b
         brain->log->log("RobotClient/setVelocity_out",
             rerun::TextLog(format("vx: %.2f  vy: %.2f  vtheta: %.2f", x, y, theta)));
     }
-    return call(booster_interface::CreateMoveMsg(x, y, theta));
+    const int result = call(booster_interface::CreateMoveMsg(x, y, theta));
+    return rejectedKick ? -1 : result;
 }
 
-int RobotClient::crabWalk(double angle, double speed) {
+int RobotClient::crabWalk(double angle, double speed, bool walkKick) {
     double vxFactor = brain->config->vxFactor;   // 用于调整 vx, vx *= vxFactor, 以补偿 x, y 方向的速度参数与实际速度比例的偏差, 使运动方向准确
     double yawOffset = brain->config->yawOffset; // 用于补偿定位角度的偏差
-    double vxLimit = brain->config->vxLimit;
     double vyLimit = brain->config->vyLimit;
 
     // 计算速度指令
@@ -291,7 +298,7 @@ int RobotClient::crabWalk(double angle, double speed) {
         vy = vyLimit * fabs(vy) / vy;
     }
 
-    return setVelocity(vx, vy, 0);
+    return setVelocity(vx, vy, 0, true, true, true, walkKick);
 }
 
 
