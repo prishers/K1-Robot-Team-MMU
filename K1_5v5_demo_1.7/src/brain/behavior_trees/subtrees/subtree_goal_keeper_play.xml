@@ -25,16 +25,16 @@
                <CalcKickDir />
                <Sequence>
                   <ReactiveSequence _while="goalie_mode == 'block_kick' || goalie_mode == 'intercept_kick'">
-                     <!-- Keeper clearance: short, controlled; striker handles pressure. -->
-                     <RLVisionKick min_msec_kick="1300" max_msec_kick="5500" range="3.2" />
+                     <!-- All-out keeper: longer clearance to launch the counter. -->
+                     <RLVisionKick min_msec_kick="1200" max_msec_kick="5800" range="4.0" />
                   </ReactiveSequence>
                   <ReactiveSequence _while="goalie_mode == 'guard_idle'">
-                     <!-- Defensive keeper: hold goal line, no attack gamble. -->
-                     <GoalieIdleHome dist_to_goalline="0.85" vx_limit="0.65" vy_limit="0.45"
+                     <!-- Stay home, but ready to step and clear quickly. -->
+                     <GoalieIdleHome dist_to_goalline="0.80" vx_limit="0.70" vy_limit="0.50"
                         pos_tolerance="0.40" theta_tolerance="0.35" />
                   </ReactiveSequence>
                   <ReactiveSequence _while="goalie_mode == 'guard_defend'">
-                     <Intercept2 dist_to_goalline="0.95" />
+                     <Intercept2 dist_to_goalline="0.90" />
                   </ReactiveSequence>
                </Sequence>
             </ReactiveSequence>

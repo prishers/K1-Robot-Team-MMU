@@ -24,32 +24,34 @@ brain_node:
       min_vx: 0.18
       min_vy: 0.15
       min_vtheta: 0.22
-      # Global command clamps. Keeper/local limits remain lower.
-      vx_limit: 1.7
-      vy_limit: 0.85
-      vtheta_limit: 1.6
+      # Global command clamps. All-out profile: fast, but still below the
+      # pushing/collision threshold when combined with obstacle avoidance.
+      vx_limit: 1.9
+      vy_limit: 1.0
+      vtheta_limit: 1.8
 
     strategy:
-      # Counterpress profile: aggressive but penalty-aware.
-      # Beat stock demo to loose balls, punish hesitation, keep safety gates on.
+      # All-out profile: maximum legal pressure built on prishya_counterpress.
+      # Win the ball early, take every clear chance, never give away fouls.
       draw_mode: false
-      ball_confidence_threshold: 55.0
-      ball_confidence_decay_rate: 2.5
+      allout_mode: true
+      ball_confidence_threshold: 50.0
+      ball_confidence_decay_rate: 2.0
       enable_stable_kick: false
-      ball_memory_timeout: 3.5
-      ball_lost_msecs: 1200.0
+      ball_memory_timeout: 4.0
+      ball_lost_msecs: 1000.0
       tm_ball_dist_threshold: 1.5
       limit_near_ball_speed: false
-      near_ball_speed_limit: 0.65
-      near_ball_range: 1.8
+      near_ball_speed_limit: 0.75
+      near_ball_range: 1.6
       soft_kickoff: true          # Keep kickoff soft to avoid out-of-bounds / mis-kick
-      soft_kickoff_speed: 0.35
-      kick_range: 1.05
-      kick_theta_range: 0.22
+      soft_kickoff_speed: 0.4
+      kick_range: 1.1
+      kick_theta_range: 0.25
       # Ball is considered out when its centre is this far beyond the field line.
       ball_out_threshold: 0.6
       abort_kick_when_ball_moved: true
-      abort_kick_ball_move_threshold: 0.32
+      abort_kick_ball_move_threshold: 0.35
       abort_shoot_when_ball_moved: true
       limit_speed_near_border: false
       near_border_speed_limit: 0.5
@@ -57,12 +59,12 @@ brain_node:
       enable_bypass: false
       enable_shoot: true
       enable_directional_kick: false
-      # Keeper stays defensive; striker applies pressure.
-      goalie_visual_kick_cooldown_ms: 900.0
-      goalie_visual_kick_max_ball_range: 3.2
-      goalie_visual_kick_max_direction_error: 1.0 # Keeper clears only when safely facing away
-      goalie_simple_x_kp: 0.8
-      goalie_simple_y_kp: 2.3
+      # Keeper stays defensive; the striker applies constant pressure.
+      goalie_visual_kick_cooldown_ms: 700.0
+      goalie_visual_kick_max_ball_range: 4.0
+      goalie_visual_kick_max_direction_error: 1.15 # Longer clearances, still aimed away
+      goalie_simple_x_kp: 0.85
+      goalie_simple_y_kp: 2.4
       goalie_simple_threat_vxf: -0.02
       goalie_simple_predict_min_vxf: 0.05
       goalie_simple_t_goal_max: 9.0
@@ -73,69 +75,70 @@ brain_node:
       goalie_simple_vtheta_kp: 1.5
       goalie_simple_vtheta_limit: 1.5
       shoot:
-        # Lower (more negative) means shoot more readily when not under threat.
-        threat_threshold: -2.5
-        xmin: 0.25
-        xmax: 0.7
-        ymin: -0.35
-        ymax: 0.35
+        # Inherited demo shooting window. Finishing is driven by power_shoot
+        # and the visual-kick path; keep these values as the fallback.
+        threat_threshold: -3.5
+        xmin: 0.2
+        xmax: 0.8
+        ymin: -0.4
+        ymax: 0.4
 
       power_shoot:
         enable: true
         use_for_kickoff: false
-        # Keep xmin conservative so the ball is controlled before a power strike.
-        xmin: 0.3
-        xmax: 1.1
-        ymin: -0.35
-        ymax: 0.35
+        # Control first, then strike hard on a clear lane.
+        xmin: 0.25
+        xmax: 1.3
+        ymin: -0.4
+        ymax: 0.4
       enable_auto_visual_kick: true
       auto_visual_kick_enable_dist_min: 0.05 # Avoid treating the robot body as ball
-      auto_visual_kick_enable_dist_max: 5.5
-      auto_visual_kick_enable_angle: 1.6
-      auto_visual_kick_max_direction_error: 1.1 # Aggressive but still aligned before kick
+      auto_visual_kick_enable_dist_max: 6.2
+      auto_visual_kick_enable_angle: 1.8
+      auto_visual_kick_max_direction_error: 1.25 # Commit fast, still require alignment
       auto_visual_kick:
-        # Fast confirmation for counterpress; still requires a real ball sample.
-        real_ball_hold_ms: 200.0
-        current_real_ball_max_age_ms: 350.0
-        near_ball_memory_reject_range: 0.40
+        # Fastest confirmation that still needs a current real-ball sample.
+        real_ball_hold_ms: 150.0
+        current_real_ball_max_age_ms: 300.0
+        near_ball_memory_reject_range: 0.35
         allow_predicted_kick_msg: true
         allow_memory_kick_msg: false
         kick_msg_real_ball_max_age_ms: 300.0
-        no_detection_kick_msg_reject_range: 0.40
-        startup_decelerate_ms: 70.0
-        exit_decelerate_ms: 120.0
+        no_detection_kick_msg_reject_range: 0.35
+        startup_decelerate_ms: 60.0
+        exit_decelerate_ms: 100.0
         max_parallel_count: 1
         yield_my_cost_min: 4.0
-        no_progress_timeout_ms: 3200.0
-        progress_range_delta: 0.10
-        progress_ball_forward_delta: 0.12
-        max_total_ms: 12000.0
+        no_progress_timeout_ms: 3000.0
+        progress_range_delta: 0.08
+        progress_ball_forward_delta: 0.10
+        max_total_ms: 11000.0
         max_extra_rounds: 1
       # Hesitation punish: when an opponent blocks the ball, sidestep/pull back
       # safely instead of pushing. "Tackle" is used lightly - no contact.
       hesitation_dodge:
         enable: true
         # Opponent/obstacle within this distance in front of ball is a block.
-        block_dist: 0.55
+        block_dist: 0.60
         # Trigger when ball is close enough to contest.
-        ball_range_max: 1.2
+        ball_range_max: 1.3
         # Lateral dodge speed and back-off speed (m/s).
-        side_speed: 0.45
-        back_speed: 0.15
+        side_speed: 0.55
+        back_speed: 0.12
         # How long to hold dodge direction before re-evaluating (ms).
-        hold_msecs: 700.0
+        hold_msecs: 550.0
         # Do not start another dodge until this cooldown has elapsed (ms).
-        cooldown_ms: 1200.0
+        cooldown_ms: 800.0
         # Minimum clearance to commit to a dodge lane.
-        lane_clear_dist: 0.75
+        lane_clear_dist: 0.65
       cooperation:
         enable_role_switch: true
-        ball_control_cost_threshold: 4.0
+        ball_control_cost_threshold: 3.5
         goalie_comm_fresh_msecs: 700.0
         goalie_comm_stable_msecs: 400.0
-        goalie_distance_tie_margin: 0.20
+        goalie_distance_tie_margin: 0.25
         goalie_fallback_use_gc_goalie: true # Prefer GC goalie assignment when comms are stale
-        goalie_attack_handoff: false # Keeper stays back; striker handles counterpress
+        goalie_attack_handoff: false # Keeper stays back; striker handles all-out pressure
       far_set_play_search:
         enable: true                 # 任一方门球/角球很远且看不到球时，先去球应出现的半场搜索
         trigger_x: 0.5               # 越过中线至少 0.5 m 才算进入目标半场，避免在中线附近反复切换
@@ -168,12 +171,12 @@ brain_node:
       freekick_start_placing_avoid_secs: 1.5 
       obstacle_memory_msecs: 500. 
       # Keep avoidance on during chase/kick to prevent pushing fouls.
-      # Slightly tighter than balanced for pressure, but still safe.
+      # All-out is tighter, but never contact-close.
       avoid_during_kick: true
-      kick_ao_safe_dist: 0.65
+      kick_ao_safe_dist: 0.60
       kick_ao_use_shoot: false
       avoid_during_chase: true
-      chase_ao_safe_dist: 0.75
+      chase_ao_safe_dist: 0.70
       always_turn_left: false 
 
     RLVisionKick:

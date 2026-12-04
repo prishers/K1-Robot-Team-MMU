@@ -1174,6 +1174,7 @@ NodeStatus Assist::tick() {
     }
     const bool aggressiveAssist =
         brain->data->liveCount >= 3 && ballPos.x > 0.0;
+    const bool alloutMode = brain->get_parameter("strategy.allout_mode").as_bool();
 
     // 我方角球/门球开球期间：只让 rank 0 上前开球（走 StrikerDecide 的 chase/kick 分支，
     // 不会进入这里），其余机器人原地待命、面向球，仅在挡住开球通道时才让位。
@@ -1218,6 +1219,13 @@ NodeStatus Assist::tick() {
                 targetPose.y));
         }
     // rank 0 在 Assist 状态下是异常情况（通常是只剩我自己或切换瞬间），这里退化为 rank 1 逻辑.
+    } else if (alloutMode && brain->data->liveCount <= 2) {
+        // All-out 2v2: the lone striker stays high and central to receive a
+        // keeper clearance and counter immediately, instead of dropping back.
+        targetPose.x = min(ballPos.x + 1.8, oppGoalX - fd.penaltyAreaLength - 0.5);
+        targetPose.x = max(targetPose.x, 0.8);
+        targetPose.y = ballPos.y * 0.35;
+        log(format("all-out high support: target=(%.2f, %.2f)", targetPose.x, targetPose.y));
     } else if (brain->data->tmMyCostRank == 0) {
         // Bug 修复：当没有队友在线（或我是 cost 最低的）时，也需要计算防守位置
         // 这种情况发生在：队友被罚下，但我仍然处于 Assist 状态

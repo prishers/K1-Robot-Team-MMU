@@ -132,6 +132,7 @@ Brain::Brain() : rclcpp::Node("brain_node")
     declare_parameter<bool>("strategy.enable_shoot", false);
     declare_parameter<bool>("strategy.enable_directional_kick", false);
     declare_parameter<bool>("strategy.draw_mode", false);
+    declare_parameter<bool>("strategy.allout_mode", false);
     declare_parameter<bool>("strategy.hesitation_dodge.enable", false);
     declare_parameter<double>("strategy.hesitation_dodge.block_dist", 0.55);
     declare_parameter<double>("strategy.hesitation_dodge.ball_range_max", 1.2);
