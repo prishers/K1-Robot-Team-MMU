@@ -96,6 +96,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_features(test_kick_geometry PRIVATE cxx_std_17)
   add_test(NAME test_kick_geometry COMMAND test_kick_geometry)
+
+  add_executable(test_chase_prediction test/test_chase_prediction.cpp)
+  target_include_directories(test_chase_prediction PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_features(test_chase_prediction PRIVATE cxx_std_17)
+  add_test(NAME test_chase_prediction COMMAND test_chase_prediction)
 endif()
 
 ament_package()

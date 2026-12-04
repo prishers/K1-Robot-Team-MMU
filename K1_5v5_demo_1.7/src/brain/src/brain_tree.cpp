@@ -3,6 +3,7 @@
 #include <memory> 
 #include "brain_tree.h"
 #include "brain.h"
+#include "utils/chase_prediction.h"
 #include "utils/kick_geometry.h"
 #include "utils/math.h"
 #include "utils/print.h"
@@ -579,8 +580,28 @@ NodeStatus Chase::tick()
 
     if (fabs(toPInPI(kickDir - theta_rb)) < dirThreshold) {
         targetType = "direct";
-        target_f.x = ballPos.x - dist * cos(kickDir);
-        target_f.y = ballPos.y - dist * sin(kickDir);
+        auto chaseBall = chase_prediction::Position{ballPos.x, ballPos.y};
+        const auto &data = *brain->data;
+        if (brain->get_parameter("strategy.enable_chase_prediction").as_bool() &&
+            data.ballDetected && data.ballEstIsRolling &&
+            data.ballPosPredictTime.nanoseconds() > 0 &&
+            data.ballPosPredictTime == data.ball.timePoint &&
+            !data.isKickingOff && !data.isOpponentKickingOff && !data.isFreekickKickingOff &&
+            brain->tree->getEntry<bool>("odom_calibrated") &&
+            brain->tree->getEntry<string>("player_role") == "striker" &&
+            brain->tree->getEntry<string>("gc_game_state") == "PLAY" &&
+            brain->tree->getEntry<string>("gc_game_sub_state_type") == "NONE" &&
+            !brain->tree->getEntry<bool>("gc_play_stopped") &&
+            !brain->tree->getEntry<bool>("penalty_kick_active")) {
+            const auto &field = brain->config->fieldDimensions;
+            const double stepMs = brain->get_parameter("ball_predictor.step_interval").as_double();
+            chaseBall = chase_prediction::leadTarget(
+                chaseBall, data.predictedBallPos, brain->msecsSince(data.ballPosPredictTime),
+                stepMs, ballRange, vxLimit, {field.length / 2.0, field.width / 2.0})
+                .value_or(chaseBall);
+        }
+        target_f.x = chaseBall[0] - dist * cos(kickDir);
+        target_f.y = chaseBall[1] - dist * sin(kickDir);
     } else {
         targetType = "circle_back";
         double cbDirThreshold = -0.2 * circleBackDir;

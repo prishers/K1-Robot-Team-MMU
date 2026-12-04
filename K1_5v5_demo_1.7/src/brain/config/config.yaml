@@ -40,6 +40,7 @@ brain_node:
       near_ball_range: 2.0 
       soft_kickoff: true          # All kicks (kickoff / free kick / corner kick / goal kick) use soft speed to reduce out-of-bounds/error risk
       soft_kickoff_speed: 0.3
+      enable_chase_prediction: true # Lead rolling balls during direct striker chases.
       kick_range: 1.0 
       kick_theta_range: 0.2 
       # 球离边线多远认为出界(m). 之前默认 2.0 会让机器人追球出场.
