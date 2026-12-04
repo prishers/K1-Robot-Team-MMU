@@ -1171,8 +1171,11 @@ NodeStatus Assist::tick() {
             ++strikerCostRank;
         }
     }
+    // In 2v2 aggressive mode, the striker stays forward and the keeper owns defense.
+    // In larger games, only push support forward when the ball is in opponent half.
     const bool aggressiveAssist =
-        brain->data->liveCount >= 3 && ballPos.x > 0.0;
+        (brain->data->liveCount >= 3 && ballPos.x > 0.0)
+        || (brain->config->numOfPlayers <= 2 && brain->tree->getEntry<string>("player_role") == "striker");
 
     // 我方角球/门球开球期间：只让 rank 0 上前开球（走 StrikerDecide 的 chase/kick 分支，
     // 不会进入这里），其余机器人原地待命、面向球，仅在挡住开球通道时才让位。
@@ -1684,21 +1687,21 @@ NodeStatus StrikerDecide::tick() {
     }
     else if (
         enableAutoVisualKick &&
-        brain->data->tmImLead &&
-        brain->data->tmMyCostRank == 0 &&
+        (brain->data->tmImLead || kickoffAttack || brain->data->tmMyCostRank == 0) &&
         !brain->tree->getEntry<bool>("ball_out") &&
         !brain->data->lose_ball &&
         !powerShootPossible &&
-        brain->data->tmMyCost < 7.0 &&
+        brain->data->tmMyCost < 9.0 &&
         ballRange < autoVisualKickEnableDistMax &&
         ballRange > autoVisualKickEnableDistMin &&
-        fabs(ballYaw) < autoVisualKickEnableAngle * 1.3 &&
+        fabs(ballYaw) < autoVisualKickEnableAngle * 1.5 &&
         visualKickDirectionReady &&
-        ball.posToField.x > brain->config->fieldDimensions.length / 2 - 14.3 &&
-        fabs(ball.posToField.y) < 5.0 &&
-        brain->data->robotPoseToField.x > brain->config->fieldDimensions.length / 2 - 14.3 &&
-        fabs(brain->data->robotPoseToField.y) < 5.0
+        // Safety: only kick when the ball is inside the playable field.
+        fabs(ball.posToField.x) < brain->config->fieldDimensions.length / 2.0 - 0.1 &&
+        fabs(ball.posToField.y) < brain->config->fieldDimensions.width / 2.0 - 0.1
     ) {
+        // Aggressive striker: take the visual-kick opportunity when aligned,
+        // but keep ball_out / direction / field-boundary safety checks.
         newDecision = "auto_visual_kick";
         brain->data->tmImInVisualKick = true;
         color = 0xFF00FFFF;
