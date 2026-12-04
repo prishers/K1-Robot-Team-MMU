@@ -6,7 +6,7 @@ brain_node:
       field_type: "robo_league" # adult_size | kid_size | robo_league
       player_role: "goal_keeper" # striker | goal_keeper                        (EDIT PLAYER ROLE bush)
       player_start_pos: "right" # right | left                                  (EDIT THE ROBOT START POS bush)
-      treat_person_as_robot: false # 是否将人类视为机器人, 用于调试. !!!! 正式比赛时, 必须设置为 false !!!!
+      treat_person_as_robot: false # Whether to treat humans as robots, for debugging. !!!! Must be set to false during official matches !!!!
       number_of_players: 2
     
     ball_predictor: 
@@ -34,7 +34,7 @@ brain_node:
       limit_near_ball_speed: false 
       near_ball_speed_limit: 0.6 
       near_ball_range: 2.0 
-      soft_kickoff: true          # 所有开球(比赛开球/任意球/角球/门球)均用软速度，降低出界/失误风险
+      soft_kickoff: true          # All kicks (kickoff / free kick / corner kick / goal kick) use soft speed to reduce out-of-bounds/error risk
       soft_kickoff_speed: 0.3
       kick_range: 1.0 
       kick_theta_range: 0.2 
@@ -49,7 +49,7 @@ brain_node:
       enable_directional_kick: false 
       goalie_visual_kick_cooldown_ms: 600.0
       goalie_visual_kick_max_ball_range: 5.0
-      goalie_visual_kick_max_direction_error: 1.2 # 守门员启动视觉踢球前，球方向与解围方向的最大误差(rad)
+      goalie_visual_kick_max_direction_error: 1.2 # Max error (rad) between ball direction and clearance direction before the goalie starts a visual kick
       goalie_simple_x_kp: 0.9
       goalie_simple_y_kp: 2.2
       goalie_simple_threat_vxf: -0.03
@@ -76,10 +76,10 @@ brain_node:
         ymin: -0.3 
         ymax: 0.3 
       enable_auto_visual_kick: true
-      auto_visual_kick_enable_dist_min: 0.05 # 避免将本体的部分识别为球
+      auto_visual_kick_enable_dist_min: 0.05 # Avoid recognizing parts of the robot's own body as the ball
       auto_visual_kick_enable_dist_max: 5.0
       auto_visual_kick_enable_angle: 1.5
-      auto_visual_kick_max_direction_error: 1.8 # 未对准期望踢球方向时继续 Adjust，不直接进入 VisualKick
+      auto_visual_kick_max_direction_error: 1.8 # If not aligned with the desired kick direction, keep Adjusting instead of entering VisualKick directly
       auto_visual_kick:
         real_ball_hold_ms: 1000.0
         current_real_ball_max_age_ms: 650.0
@@ -103,20 +103,20 @@ brain_node:
         goalie_comm_fresh_msecs: 2200.0
         goalie_comm_stable_msecs: 1000.0
         goalie_distance_tie_margin: 0.15
-        goalie_fallback_use_gc_goalie: true # 通信暂时不完整时优先沿用裁判机守门员，避免错误球员跑向门前
+        goalie_fallback_use_gc_goalie: true # When communication is temporarily incomplete, prefer the goalie designated by the referee machine, to avoid the wrong player running to the goal
         goalie_attack_handoff: true
       far_set_play_search:
-        enable: true                 # 任一方门球/角球很远且看不到球时，先去球应出现的半场搜索
-        trigger_x: 0.5               # 越过中线至少 0.5 m 才算进入目标半场，避免在中线附近反复切换
-        field_target_x_ratio: 0.25   # 场上机器人搜索目标 |x| = 场长 * 此比例
-        lane_y_ratio: 0.28           # 按 player_id 分配横向搜索通道
+        enable: true                 # When either side's goal kick/corner kick is far away and the ball is not visible, first search the half where the ball should appear
+        trigger_x: 0.5               # Must cross the halfway line by at least 0.5 m to count as entering the target half, avoiding repeated switching near the line
+        field_target_x_ratio: 0.25   # Field robot search target |x| = field length * this ratio
+        lane_y_ratio: 0.28           # Assign lateral search lanes by player_id
         max_move_secs: 30.0
         vx_limit: 0.7
         vy_limit: 0.4
       set_play_stand:
-        corridor_half_width: 0.6     # 我方角球/门球时，判断是否挡住开球通道的半宽 (m)
-        corridor_forward_range: 3.0  # 开球通道沿 kickDir 方向的有效长度 (m)
-        side_margin: 0.2             # 让位时在通道边缘外再留出的余量 (m)
+        corridor_half_width: 0.6     # Half-width (m) used to judge whether a robot blocks the kick corridor during our corner kick/goal kick
+        corridor_forward_range: 3.0  # Effective length (m) of the kick corridor along the kickDir direction
+        side_margin: 0.2             # Extra margin (m) left beyond the corridor edge when yielding
 
     obstacle_avoidance:
       depth_sample_step: 16 
@@ -144,55 +144,55 @@ brain_node:
       always_turn_left: false 
 
     RLVisionKick:
-      visual_kick_version: kV2 # kV1 | kV2 修改此参数可更改visualkick调用版本
+      visual_kick_version: kV2 # kV1 | kV2 Change this parameter to change the version of visualkick that is called
       goalie_clearance_power: 2.5
 
     locator:
       min_marker_count: 4
       max_residual: 0.4
 
-    enable_com: True  # 是否开启队友间通信，建议打开
+    enable_com: True  # Whether to enable communication between teammates; recommended on
 
     rerunLog:
-      enable_tcp: false # 是否通过网络传输 log
-      server_ip: "192.168.10.110:9876" # 开启了 rerun Viewer 的机器地址
-      enable_file: true # 是否将 log 写入本地,加入默认扫场
-      log_dir: "/home/booster/Workspace/rrlog" # 本地 log 存储路径, 会在此路径下生成以时间为开头的文件
-      max_log_file_mins: 5.0 # 本地 log 最长多少分钟就分片存储. 太大的文件会导致读的时候死机.
-      img_interval: 1 #每多少帧图像 log 一次, 如果希望更好的实时性或减少日志大小, 可以调高这个值. 但会造成 log 的时间精度降低.
+      enable_tcp: false # Whether to transmit logs over the network
+      server_ip: "192.168.10.110:9876" # Address of the machine running the rerun Viewer
+      enable_file: true # Whether to write logs locally; included in the default field sweep
+      log_dir: "/home/booster/Workspace/rrlog" # Local log storage path; files prefixed with the timestamp are generated under this path
+      max_log_file_mins: 5.0 # Maximum minutes of a local log before it is split into a new file. Files that are too large can crash the machine when read.
+      img_interval: 1 # Log once every N image frames. Raise this value for better real-time performance or smaller logs, but log time precision will be reduced.
     
     recovery:
       retry_max_count: 2
       get_up_version: kV2 # kV1 | kV2
 
     vision:
-      image_topic: "/boostercamera/head/rgb" #相机topic统一命名，topic名称不需更改
-      depth_image_topic: "/boostercamera/head/depth" #相机topic统一命名，topic名称不需更改
-      # cam_pixel_width: 544. # 相机像素宽度, d-robotics
-      # cam_pixel_height: 448. # 相机像素高度, d-robotics
-      cam_pixel_width: 1280. # 相机像素宽度 realsense
-      cam_pixel_height: 720. # 相机像素高度 realsense
-      cam_fov_x: 90.0 # 相机视场角, 单位: 度 realsense
-      cam_fov_y: 60.0 # 相机视场角, 单位: 度 realsense
-      # cam_fov_x: 105.0 # 相机视场角, 单位: 度, d-robotics,debug
-      # cam_fov_y: 94.0 # 相机视场角, 单位: 度, d-robotics,debug  
+      image_topic: "/boostercamera/head/rgb" # Camera topics are named uniformly; the topic name does not need to be changed
+      depth_image_topic: "/boostercamera/head/depth" # Camera topics are named uniformly; the topic name does not need to be changed
+      # cam_pixel_width: 544. # Camera pixel width, d-robotics
+      # cam_pixel_height: 448. # Camera pixel height, d-robotics
+      cam_pixel_width: 1280. # Camera pixel width, realsense
+      cam_pixel_height: 720. # Camera pixel height, realsense
+      cam_fov_x: 90.0 # Camera field of view, in degrees, realsense
+      cam_fov_y: 60.0 # Camera field of view, in degrees, realsense
+      # cam_fov_x: 105.0 # Camera field of view, in degrees, d-robotics, debug
+      # cam_fov_y: 94.0 # Camera field of view, in degrees, d-robotics, debug  
 
     debug:
-      log_ball_pos: false # 是否记录球位置到 ballpos.log 中, 用于调试
+      log_ball_pos: false # Whether to record the ball position to ballpos.log, for debugging
       low_frequency_status:
-        enable: true # 低频输出机器人位姿、球状态、比赛状态和 ASCII 场地图
-        mode_enable: true # 通过 LocoApi GetMode(2017) 异步查询当前机器人模式
-        field_ascii_enable: true # 输出按场地坐标绘制的 ASCII 场地图
-        log_interval_ms: 2000.0 # 位姿/球/比赛状态摘要间隔
-        mode_query_interval_ms: 2000.0 # SDK mode 查询间隔
-        mode_query_timeout_ms: 1000.0 # 单次 SDK mode 查询超时
-        field_ascii_interval_ms: 5000.0 # ASCII 场地图输出间隔
-        field_ascii_char_aspect: 2.0 # 终端字符高宽比修正
-        field_ascii_width: 45 # ASCII 场地图内部宽度
+        enable: true # Low-frequency output of robot pose, ball state, game state and an ASCII field map
+        mode_enable: true # Asynchronously query the current robot mode via LocoApi GetMode(2017)
+        field_ascii_enable: true # Output an ASCII field map drawn in field coordinates
+        log_interval_ms: 2000.0 # Interval of the pose/ball/game state summary
+        mode_query_interval_ms: 2000.0 # SDK mode query interval
+        mode_query_timeout_ms: 1000.0 # Timeout of a single SDK mode query
+        field_ascii_interval_ms: 5000.0 # ASCII field map output interval
+        field_ascii_char_aspect: 2.0 # Terminal character height-to-width ratio correction
+        field_ascii_width: 45 # Internal width of the ASCII field map
     
-    game_control_ip: "192.168.1.104"  # 更改为具体的裁判机的 IP 地址
+    game_control_ip: "192.168.1.104"  # Change to the IP address of the specific referee machine
 
     # for fun
     sound:
       enable: true 
-      sound_pack: "espeak" 
+      sound_pack: "espeak"
