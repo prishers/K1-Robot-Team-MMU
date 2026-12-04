@@ -40,7 +40,7 @@ brain_node:
       near_ball_range: 2.0 
       soft_kickoff: true          # All kicks (kickoff / free kick / corner kick / goal kick) use soft speed to reduce out-of-bounds/error risk
       soft_kickoff_speed: 0.3
-      kick_range: 0.8          # Slightly closer to the robot needs to kick the ball -BUSH
+      kick_range: 1.0          
       kick_theta_range: 0.2 
       # 球离边线多远认为出界(m). 之前默认 2.0 会让机器人追球出场.
       ball_out_threshold: 0.6
@@ -50,7 +50,7 @@ brain_node:
       limit_speed_near_border: false 
       near_border_speed_limit: 0.5
       near_border_dist_threshold: -1.0 
-      enable_bypass: true 
+      enable_bypass: true        #dribbles around opponent -BUSH
       enable_shoot: false 
       enable_directional_kick: false 
       goalie_visual_kick_cooldown_ms: 600.0
@@ -86,7 +86,7 @@ brain_node:
       auto_visual_kick_enable_dist_min: 0.05 # Avoid recognizing parts of the robot's own body as the ball
       auto_visual_kick_enable_dist_max: 5.0
       auto_visual_kick_enable_angle: 1.5
-      auto_visual_kick_max_direction_error: 1.4 # Better-aimed vosial kicks, longer adjusting -BUSH
+      auto_visual_kick_max_direction_error: 1.4 # Better-aimed visial kicks, longer adjusting -BUSH
       auto_visual_kick:
         # 缩短"看到球 -> 出脚"的确认时间, 减少反应延迟并形成连续的小触球.
         real_ball_hold_ms: 250.0
